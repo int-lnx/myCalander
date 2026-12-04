@@ -499,6 +499,7 @@ class SettingsScreen extends StatelessWidget {
                             label: const Text('Test Bildirimi Gönder'),
                             onPressed: () async {
                               final ok = await NotificationService.sendTestNotification();
+                              final errDetail = NotificationService.getLastWebNotificationError();
                               setNotifState(() {});
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -506,9 +507,10 @@ class SettingsScreen extends StatelessWidget {
                                   content: Text(
                                     ok
                                         ? 'Test bildirimi gönderildi!'
-                                        : 'Bildirim gönderilemedi. Tarayıcı ve telefon bildirim izinlerini kontrol edin.',
+                                        : 'Bildirim gönderilemedi${errDetail != null && errDetail.isNotEmpty ? " ($errDetail)" : ". Tarayıcı ve telefon bildirim izinlerini kontrol edin."}',
                                   ),
                                   backgroundColor: ok ? Colors.green : Colors.red,
+                                  duration: const Duration(seconds: 6),
                                 ),
                               );
                             },

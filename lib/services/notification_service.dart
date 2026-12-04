@@ -529,6 +529,11 @@ class NotificationService {
     return WebNotificationHelper.getPermissionStatus();
   }
 
+  static String? getLastWebNotificationError() {
+    if (!kIsWeb) return null;
+    return WebNotificationHelper.getLastError();
+  }
+
   static int getScheduledWebNotificationCount() {
     if (!kIsWeb) return 0;
     return WebNotificationHelper.getScheduledCount();

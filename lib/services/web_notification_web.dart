@@ -1,5 +1,6 @@
 // ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:html' as html;
+import 'dart:js_util' as js_util;
 import 'dart:async';
 
 class _ScheduledWebNotif {
@@ -25,12 +26,14 @@ final Map<String, _ScheduledWebNotif> _scheduledNotifications = {};
 // Bu oturumda zaten gösterilmiş olan bildirimler (mükerrer patlamayı önler)
 final Set<String> _deliveredNotificationIds = {};
 
+// Son bildirim hatası (tanı amaçlı)
+String? _lastNotificationError;
+
 // 32-bit setTimeout sınırına takılmadan uzun vadeli kontrolleri yapan periyodik zamanlayıcı
 Timer? _periodicCheckTimer;
 bool _lifecycleListenersAttached = false;
 
 // JavaScript setTimeout 32-bit işaretli tamsayı sınırı: 2.147.483.647 ms ≈ 24.8 gün.
-// Chrome'da taşma (overflow) yaşanıp 1ms'de hemen çalmaması için doğrudan zamanlayıcıyı en fazla 20 gün ile sınırlıyoruz.
 const int _maxSafeTimeoutMs = 1728000000; // 20 gün (ms)
 
 void _ensureLifecycleListeners() {
@@ -70,7 +73,6 @@ void _checkPendingNotifications() {
     } else if (!diff.isNegative &&
         diff.inMilliseconds <= _maxSafeTimeoutMs &&
         !_activeWebTimers.containsKey(id)) {
-      // Güvenli pencereye giren bildirimi doğrudan Timer'a bağla
       _setSafeTimer(notif);
     }
   });
@@ -90,11 +92,9 @@ void _setSafeTimer(_ScheduledWebNotif notif) {
 
   if (diff.isNegative) return;
   if (diff.inMilliseconds > _maxSafeTimeoutMs) {
-    // 20 günden uzak; periyodik kontrol vakti yaklaşınca zamanlayıcıya alacak
     return;
   }
 
-  // Minimum 500ms gecikme (anlık senkronize patlamaları önler)
   final delay =
       diff.inMilliseconds < 500 ? const Duration(milliseconds: 500) : diff;
 
@@ -124,6 +124,8 @@ String getWebNotificationPermissionImpl() {
   }
 }
 
+String? getLastWebNotificationErrorImpl() => _lastNotificationError;
+
 Future<String> requestWebNotificationPermissionImpl() async {
   try {
     if (!html.Notification.supported) return 'unsupported';
@@ -137,35 +139,58 @@ Future<String> requestWebNotificationPermissionImpl() async {
 }
 
 Future<bool> showWebNotificationImpl(String title, String body) async {
+  _lastNotificationError = null;
   try {
-    if (!html.Notification.supported) return false;
-    if (html.Notification.permission != 'granted') {
-      final perm = await html.Notification.requestPermission();
-      if (perm != 'granted') return false;
+    if (js_util.hasProperty(html.window, '__myPlanShowNotification')) {
+      final promise = js_util.callMethod(
+        html.window,
+        '__myPlanShowNotification',
+        [title, body],
+      );
+      final result = await js_util
+          .promiseToFuture<dynamic>(promise)
+          .timeout(const Duration(seconds: 8));
+      final resStr = result?.toString() ?? '';
+      if (resStr == 'OK') {
+        return true;
+      }
+      _lastNotificationError = resStr.isNotEmpty ? resStr : 'Bilinmeyen hata';
+      return false;
     }
 
-    // Android Chrome & yüklenen PWA'larda `new Notification(...)` Illegal Constructor
-    // hatası fırlatır. ServiceWorkerRegistration.showNotification() kullanımı zorunludur.
+    // Fallback (index.html eski önbellekteyse)
+    if (!html.Notification.supported) {
+      _lastNotificationError = 'Tarayıcı bildirimleri desteklemiyor';
+      return false;
+    }
+    if (html.Notification.permission != 'granted') {
+      final perm = await html.Notification.requestPermission();
+      if (perm != 'granted') {
+        _lastNotificationError = 'İzin verilmedi ($perm)';
+        return false;
+      }
+    }
+
     final sw = html.window.navigator.serviceWorker;
     if (sw != null) {
       try {
-        final reg = await sw.ready.timeout(const Duration(seconds: 3));
+        await sw.register('notif_sw.js');
+        final reg = await sw.ready.timeout(const Duration(seconds: 5));
         await reg.showNotification(title, {
           'body': body,
           'icon': 'icons/Icon-192.png',
           'badge': 'icons/Icon-192.png',
-          'tag': 'myplan_${DateTime.now().millisecondsSinceEpoch}',
-          'renotify': true,
         });
         return true;
-      } catch (_) {
-        // ServiceWorker hazır değilse (ör. dev ortamı) fallback'e geç
+      } catch (e) {
+        _lastNotificationError = 'SW hatası: $e';
       }
     }
 
     html.Notification(title, body: body, icon: 'icons/Icon-192.png');
     return true;
-  } catch (_) {
+  } catch (e) {
+    _lastNotificationError = e.toString();
     return false;
   }
 }
@@ -174,7 +199,6 @@ void scheduleWebNotificationImpl(
     String id, String title, String body, DateTime triggerTime) {
   _ensurePeriodicChecker();
 
-  // Zaten gösterilmişse tekrar çalma
   if (_deliveredNotificationIds.contains(id)) {
     return;
   }
@@ -184,7 +208,6 @@ void scheduleWebNotificationImpl(
   final now = DateTime.now();
   final difference = triggerTime.difference(now);
 
-  // Eğer geçmişte kalmışsa (10 saniyeden eski), zamanlama yapma
   if (difference.inSeconds < -10) {
     return;
   }
@@ -197,7 +220,6 @@ void scheduleWebNotificationImpl(
   );
   _scheduledNotifications[id] = notif;
 
-  // Güvenli pencere içindeyse (20 gün altı) Timer kur
   if (difference.inMilliseconds <= _maxSafeTimeoutMs) {
     _setSafeTimer(notif);
   }

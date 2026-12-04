@@ -2,6 +2,8 @@ import 'dart:async';
 
 String getWebNotificationPermissionImpl() => 'unsupported';
 
+String? getLastWebNotificationErrorImpl() => null;
+
 Future<String> requestWebNotificationPermissionImpl() async => 'unsupported';
 
 Future<bool> showWebNotificationImpl(String title, String body) async => false;

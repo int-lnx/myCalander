@@ -6,6 +6,10 @@ class WebNotificationHelper {
     return getWebNotificationPermissionImpl();
   }
 
+  static String? getLastError() {
+    return getLastWebNotificationErrorImpl();
+  }
+
   static Future<String> requestPermission() async {
     return await requestWebNotificationPermissionImpl();
   }
