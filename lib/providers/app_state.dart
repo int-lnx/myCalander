@@ -46,7 +46,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.18';
+  static const String appVersion = '3.19';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -2258,7 +2258,7 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void toggleTaskCompletion(String id) {
+  String? toggleTaskCompletion(String id) {
     if (id.startsWith('rollover_')) {
       id = id.substring(9);
     }
@@ -2308,11 +2308,14 @@ class AppState extends ChangeNotifier {
               isAllDay: parentTask.isAllDay,
               colorValue: parentTask.colorValue,
               tag: parentTask.tag,
+              subTag: parentTask.subTag,
               importance: parentTask.importance,
               projectId: parentTask.projectId,
+              projectTag: parentTask.projectTag,
               recurrenceRule: null,
               recurrenceExceptionDates: null,
               seriesId: parentTask.seriesId,
+              completedDate: DateTime.now(),
             );
             _tasks.add(completedClone);
             notifyListeners();
@@ -2321,7 +2324,7 @@ class AppState extends ChangeNotifier {
               parentTask.copyWith(recurrenceExceptionDates: exceptions),
             );
             _firestoreSaveTask(completedClone);
-            return;
+            return completedClone.id;
           }
         }
       }
@@ -2344,7 +2347,9 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       _saveTasks();
       _firestoreSaveTask(_tasks[index]);
+      return _tasks[index].id;
     }
+    return null;
   }
 
   void _initSelectedProjectIdsIfNeeded() {

@@ -100,7 +100,9 @@ class _CalendarScreenState extends State<CalendarScreen>
   double _lastActiveIntervalHeight = 60.0;
   double _lastStartHour = 0.0;
   double _lastEndHour = 24.0;
-  SystemMouseCursor _calendarMouseCursor = SystemMouseCursors.basic;
+  final ValueNotifier<SystemMouseCursor> _calendarMouseCursorNotifier =
+      ValueNotifier<SystemMouseCursor>(SystemMouseCursors.basic);
+  String? _lastDataSourceSignature;
 
   _InteractionMode _interactionMode = _InteractionMode.none;
   _CardHitResult? _activeHit;
@@ -220,6 +222,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   void dispose() {
     _unlockCalendarScroll();
     _marchingAntsController.dispose();
+    _calendarMouseCursorNotifier.dispose();
     _draftTitleCtrl.dispose();
     _draftDetailsCtrl.dispose();
     _draftTitleFocusNode.dispose();
@@ -629,10 +632,8 @@ class _CalendarScreenState extends State<CalendarScreen>
       desiredCursor = SystemMouseCursors.click;
     }
 
-    if (_calendarMouseCursor != desiredCursor) {
-      setState(() {
-        _calendarMouseCursor = desiredCursor;
-      });
+    if (_calendarMouseCursorNotifier.value != desiredCursor) {
+      _calendarMouseCursorNotifier.value = desiredCursor;
     }
   }
 
@@ -646,13 +647,13 @@ class _CalendarScreenState extends State<CalendarScreen>
       _previewDayIndex = hit.dayIndex;
       if (hit.zone == _CardHitZone.topResize) {
         _interactionMode = _InteractionMode.resizeTop;
-        _calendarMouseCursor = SystemMouseCursors.resizeUpDown;
+        _calendarMouseCursorNotifier.value = SystemMouseCursors.resizeUpDown;
       } else if (hit.zone == _CardHitZone.bottomResize) {
         _interactionMode = _InteractionMode.resizeBottom;
-        _calendarMouseCursor = SystemMouseCursors.resizeUpDown;
+        _calendarMouseCursorNotifier.value = SystemMouseCursors.resizeUpDown;
       } else {
         _interactionMode = _InteractionMode.move;
-        _calendarMouseCursor = SystemMouseCursors.grabbing;
+        _calendarMouseCursorNotifier.value = SystemMouseCursors.grabbing;
       }
     });
   }
@@ -801,8 +802,8 @@ class _CalendarScreenState extends State<CalendarScreen>
       _previewTo = null;
       _manipulatedCardId = _isDraftActive ? _draftItemId : null;
       _manipulatedCardFrom = _isDraftActive ? newFrom : null;
-      _calendarMouseCursor = SystemMouseCursors.basic;
     });
+    _calendarMouseCursorNotifier.value = SystemMouseCursors.basic;
 
     if (newFrom != hit.occurrence.fullFrom || newTo != hit.occurrence.fullTo) {
       _commitMoveOrResize(
@@ -829,8 +830,8 @@ class _CalendarScreenState extends State<CalendarScreen>
         _previewTo = null;
         _manipulatedCardId = _isDraftActive ? _draftItemId : null;
         _manipulatedCardFrom = _isDraftActive ? _draftFrom : null;
-        _calendarMouseCursor = SystemMouseCursors.basic;
       });
+      _calendarMouseCursorNotifier.value = SystemMouseCursors.basic;
     }
   }
 
@@ -1883,15 +1884,22 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     // Add all-day events on this day (non-recurring only;
     // recurring all-day events are handled natively in calendarItems)
+    final List<Event> dayEvents = [];
     for (var e in appState.filteredEvents) {
       if (!e.isAllDay) continue;
       // Skip recurring events – they are added directly to calendarItems
       // with their recurrenceRule so Syncfusion can render all occurrences.
       if (e.recurrenceRule != null && e.recurrenceRule!.isNotEmpty) continue;
       if (DateTime(e.from.year, e.from.month, e.from.day) == normalizedDate) {
-        result.add(e);
+        dayEvents.add(e);
       }
     }
+    dayEvents.sort((a, b) {
+      final createdCompare = a.createdAt.compareTo(b.createdAt);
+      if (createdCompare != 0) return createdCompare;
+      return a.id.compareTo(b.id);
+    });
+    result.addAll(dayEvents);
 
     // Add all-day tasks on this day (non-recurring only;
     // recurring all-day tasks are handled natively in calendarItems)
@@ -1910,22 +1918,14 @@ class _CalendarScreenState extends State<CalendarScreen>
       }
     }
 
-    // Add rollover tasks if date is today
+    // Add rollover tasks if date is today (only uncompleted overdue tasks;
+    // tasks completed during an open sheet session are retained in the sheet itself
+    // and appear on their original date once the sheet is closed/reopened)
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     if (normalizedDate == todayStart) {
       for (var t in tasks) {
-        final bool isCompletedToday =
-            t.isCompleted &&
-            t.completedDate != null &&
-            DateTime(
-                  t.completedDate!.year,
-                  t.completedDate!.month,
-                  t.completedDate!.day,
-                ) ==
-                todayStart;
-
-        if (!t.isCompleted || isCompletedToday) {
+        if (!t.isCompleted) {
           if (t.recurrenceRule == null || t.recurrenceRule!.isEmpty) {
             final taskEnd = t.to ?? t.from!;
             final taskEndDate = DateTime(
@@ -1937,9 +1937,9 @@ class _CalendarScreenState extends State<CalendarScreen>
               dayTasks.add(
                 TaskItem(
                   id: 'rollover_${t.id}',
-                  title: t.isCompleted ? t.title : '⚠️ ${t.title}',
+                  title: '⚠️ ${t.title}',
                   details: t.details,
-                  isCompleted: t.isCompleted,
+                  isCompleted: false,
                   from: todayStart,
                   to: todayStart,
                   isAllDay: true,
@@ -1954,11 +1954,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                   projectTag: t.projectTag,
                   recurrenceRule: null,
                   recurrenceExceptionDates: null,
+                  createdAt: t.createdAt,
                   completedDate: t.completedDate,
                 ),
               );
             }
-          } else if (!t.isCompleted) {
+          } else {
             try {
               final occurrences = SfCalendar.getRecurrenceDateTimeCollection(
                 _sanitizeRRule(t.recurrenceRule, t.from!)!,
@@ -1999,6 +2000,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       projectTag: t.projectTag,
                       recurrenceRule: null,
                       recurrenceExceptionDates: null,
+                      createdAt: t.createdAt,
                     ),
                   );
                   break; // Only show the single oldest uncompleted occurrence
@@ -2010,18 +2012,23 @@ class _CalendarScreenState extends State<CalendarScreen>
       }
     }
 
-    // Sort tasks chronologically by 'from' date, fallback to createdAt descending
+    // Deterministic sort: uncompleted first, then 'from', then createdAt desc, then id
     dayTasks.sort((a, b) {
+      if (a.isCompleted != b.isCompleted) {
+        return a.isCompleted ? 1 : -1;
+      }
       if (a.from == null && b.from == null) {
-        return b.createdAt.compareTo(a.createdAt);
+        final createdCmp = b.createdAt.compareTo(a.createdAt);
+        if (createdCmp != 0) return createdCmp;
+        return a.id.compareTo(b.id);
       }
       if (a.from == null) return 1;
       if (b.from == null) return -1;
       final dateCompare = a.from!.compareTo(b.from!);
-      if (dateCompare == 0) {
-        return b.createdAt.compareTo(a.createdAt);
-      }
-      return dateCompare;
+      if (dateCompare != 0) return dateCompare;
+      final createdCompare = b.createdAt.compareTo(a.createdAt);
+      if (createdCompare != 0) return createdCompare;
+      return a.id.compareTo(b.id);
     });
 
     result.addAll(dayTasks);
@@ -3176,6 +3183,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               to: normalizedDate.add(const Duration(minutes: 15)),
               isAllDay: true,
               colorValue: Colors.blue.shade600.value,
+              createdAt: DateTime(2099, 12, 30),
             ),
           );
         }
@@ -3189,6 +3197,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               to: normalizedDate.add(const Duration(minutes: 15)),
               isAllDay: true,
               colorValue: Colors.orange.shade700.value,
+              createdAt: DateTime(2099, 12, 31),
             ),
           );
         }
@@ -3236,6 +3245,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               to: dayStart.add(const Duration(minutes: 15)),
               isAllDay: true,
               colorValue: serit.colorValue,
+              createdAt: serit.startDate,
             ),
           );
         }
@@ -3288,6 +3298,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 to: dateStart.add(const Duration(minutes: 15)),
                 isAllDay: true,
                 colorValue: Colors.transparent.value,
+                createdAt: DateTime(2099, 12, 31, 23, 59),
               ),
             );
           }
@@ -3376,12 +3387,22 @@ class _CalendarScreenState extends State<CalendarScreen>
       itemsToSet = finalItems;
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _dataSource.appointments = itemsToSet;
-        _dataSource.notifyListeners(CalendarDataSourceAction.reset, itemsToSet);
-      }
-    });
+    final String dataSourceSignature = _computeDataSourceSignature(
+      itemsToSet,
+      appState.calendarView,
+    );
+    if (_lastDataSourceSignature != dataSourceSignature) {
+      _lastDataSourceSignature = dataSourceSignature;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _dataSource.appointments = itemsToSet;
+          _dataSource.notifyListeners(
+            CalendarDataSourceAction.reset,
+            itemsToSet,
+          );
+        }
+      });
+    }
 
     if (calendarController.view != appState.calendarView) {
       calendarController.view = appState.calendarView;
@@ -3430,9 +3451,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                             : 0.0,
                         bottom: draftBottomReserved,
                       ),
-                      child: MouseRegion(
-                        cursor: _calendarMouseCursor,
-                        onHover: _handleCalendarHover,
+                      child: ValueListenableBuilder<SystemMouseCursor>(
+                        valueListenable: _calendarMouseCursorNotifier,
+                        builder: (context, cursor, child) {
+                          return MouseRegion(
+                            cursor: cursor,
+                            onHover: _handleCalendarHover,
+                            child: child,
+                          );
+                        },
                         child: RawGestureDetector(
                           gestures: <Type, GestureRecognizerFactory>{
                             _CalendarInteractionGestureRecognizer:
@@ -8527,53 +8554,182 @@ class _CalendarScreenState extends State<CalendarScreen>
     return result;
   }
 
+  String _computeDataSourceSignature(
+    List<dynamic> items,
+    CalendarView view,
+  ) {
+    final StringBuffer buf = StringBuffer()
+      ..write(view.index)
+      ..write('#')
+      ..write(items.length)
+      ..write('#');
+    for (final item in items) {
+      if (item is Event) {
+        buf
+          ..write('E|')
+          ..write(item.id)
+          ..write('|')
+          ..write(item.title)
+          ..write('|')
+          ..write(item.from.millisecondsSinceEpoch)
+          ..write('|')
+          ..write(item.to.millisecondsSinceEpoch)
+          ..write('|')
+          ..write(item.isAllDay ? 1 : 0)
+          ..write('|')
+          ..write(item.colorValue)
+          ..write('|')
+          ..write(item.isHidden ? 1 : 0)
+          ..write('|')
+          ..write(item.recurrenceRule ?? '')
+          ..write('|')
+          ..write(item.recurrenceExceptionDates?.length ?? 0)
+          ..write(';');
+      } else if (item is TaskItem) {
+        buf
+          ..write('T|')
+          ..write(item.id)
+          ..write('|')
+          ..write(item.title)
+          ..write('|')
+          ..write(item.from?.millisecondsSinceEpoch ?? 0)
+          ..write('|')
+          ..write(item.to?.millisecondsSinceEpoch ?? 0)
+          ..write('|')
+          ..write(item.isAllDay ? 1 : 0)
+          ..write('|')
+          ..write(item.isCompleted ? 1 : 0)
+          ..write('|')
+          ..write(item.isInProgress ? 1 : 0)
+          ..write('|')
+          ..write(item.colorValue)
+          ..write('|')
+          ..write(item.isHidden ? 1 : 0)
+          ..write('|')
+          ..write(item.recurrenceRule ?? '')
+          ..write('|')
+          ..write(item.recurrenceExceptionDates?.length ?? 0)
+          ..write(';');
+      } else if (item is ProjectEvaluation) {
+        buf
+          ..write('P|')
+          ..write(item.id)
+          ..write('|')
+          ..write(item.sessionDate.millisecondsSinceEpoch)
+          ..write('|')
+          ..write(item.score)
+          ..write('|')
+          ..write(item.isSkipped ? 1 : 0)
+          ..write(';');
+      } else if (item is DayNote) {
+        buf
+          ..write('N|')
+          ..write(item.id)
+          ..write('|')
+          ..write(item.date.millisecondsSinceEpoch)
+          ..write('|')
+          ..write(item.note.length)
+          ..write('|')
+          ..write(item.entries.length)
+          ..write(';');
+      }
+    }
+    return buf.toString();
+  }
+
   void _showAllDayItemsSheet(BuildContext context, DateTime date) {
+    final Set<String> sessionRetainedTaskIds = {};
+    final Set<String> animatingTaskIds = {};
+    final Map<String, bool> animatingTargetState = {};
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) {
-        return FractionallySizedBox(
-          heightFactor: 0.95,
-          child: Consumer<AppState>(
-            builder: (context, appState, child) {
-              final rawItems = _getAllDayItemsForDate(date, appState);
-              // Add recurring all-day items (not returned by _getAllDayItemsForDate)
-              final recurringItems = _getRecurringAllDayOccurrencesForDate(
-                date,
-                appState,
-              );
-              final allRawItems = [...rawItems, ...recurringItems];
-              final List<dynamic> displayItems = [];
-              final seenIds = <String>{};
-              for (var raw in allRawItems) {
-                String idKey = '';
-                if (raw is Event) {
-                  idKey = raw.id;
-                } else if (raw is TaskItem)
-                  idKey = raw.id;
-                else if (raw is Serit)
-                  idKey = raw.id;
-                else if (raw is ProjectEvaluation)
-                  idKey = raw.id;
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, sheetSetState) {
+            return FractionallySizedBox(
+              heightFactor: 0.95,
+              child: Consumer<AppState>(
+                builder: (context, appState, child) {
+                  final rawItems = _getAllDayItemsForDate(date, appState);
+                  // Add recurring all-day items (not returned by _getAllDayItemsForDate)
+                  final recurringItems = _getRecurringAllDayOccurrencesForDate(
+                    date,
+                    appState,
+                  );
+                  final allRawItems = [...rawItems, ...recurringItems];
+                  final List<dynamic> displayItems = [];
+                  final seenIds = <String>{};
 
-                if (idKey.isEmpty || !seenIds.contains(idKey)) {
-                  if (idKey.isNotEmpty) seenIds.add(idKey);
-                  displayItems.add(raw);
-                }
-              }
+                  String canonicalTaskId(String id) =>
+                      id.startsWith('rollover_') ? id.substring(9) : id;
 
-              // Sort completed TaskItems to the end
-              displayItems.sort((a, b) {
-                final aDone = (a is TaskItem && a.isCompleted);
-                final bDone = (b is TaskItem && b.isCompleted);
-                if (aDone && !bDone) return 1;
-                if (!aDone && bDone) return -1;
-                return 0;
-              });
+                  for (var raw in allRawItems) {
+                    String idKey = '';
+                    String canonicalKey = '';
+                    if (raw is Event) {
+                      idKey = raw.id;
+                    } else if (raw is TaskItem) {
+                      idKey = raw.id;
+                      canonicalKey = canonicalTaskId(raw.id);
+                    } else if (raw is Serit) {
+                      idKey = raw.id;
+                    } else if (raw is ProjectEvaluation) {
+                      idKey = raw.id;
+                    }
 
-              final remainingEvents = 0;
-              final remainingTasks = 0;
+                    final bool alreadySeen =
+                        (idKey.isNotEmpty && seenIds.contains(idKey)) ||
+                        (canonicalKey.isNotEmpty &&
+                            seenIds.contains(canonicalKey));
+                    if (!alreadySeen) {
+                      if (idKey.isNotEmpty) seenIds.add(idKey);
+                      if (canonicalKey.isNotEmpty) seenIds.add(canonicalKey);
+                      displayItems.add(raw);
+                    }
+                  }
+
+                  // Pencere açık kaldığı sürece bu oturumda "yapıldı" işaretlenen
+                  // başka güne ait (rollover/tekrarlı) görevleri anında kaybetmeyip
+                  // listenin altında tamamlanmış olarak tut:
+                  for (final retainedId in sessionRetainedTaskIds) {
+                    if (seenIds.contains(retainedId) ||
+                        seenIds.contains('rollover_$retainedId')) {
+                      continue;
+                    }
+                    TaskItem? found;
+                    for (final t in appState.tasks) {
+                      if (t.id == retainedId) {
+                        found = t;
+                        break;
+                      }
+                    }
+                    if (found != null) {
+                      seenIds.add(found.id);
+                      displayItems.add(found);
+                    }
+                  }
+
+                  // Sort completed TaskItems to the end.
+                  // Animasyonu devam eden görevler animasyon bitene kadar yerinden oynamasın.
+                  displayItems.sort((a, b) {
+                    final aDone =
+                        (a is TaskItem &&
+                        a.isCompleted &&
+                        !animatingTaskIds.contains(a.id));
+                    final bDone =
+                        (b is TaskItem &&
+                        b.isCompleted &&
+                        !animatingTaskIds.contains(b.id));
+                    if (aDone && !bDone) return 1;
+                    if (!aDone && bDone) return -1;
+                    return 0;
+                  });
+
+                  final remainingEvents = 0;
+                  final remainingTasks = 0;
 
               return SafeArea(
                 child: Container(
@@ -8802,18 +8958,77 @@ class _CalendarScreenState extends State<CalendarScreen>
                                         ),
                                       );
                                     } else if (item is TaskItem) {
-                                      return Card(
-                                        elevation: 0,
+                                      final bool isAnimating =
+                                          animatingTaskIds.contains(item.id);
+                                      final bool effectiveCompleted = isAnimating
+                                          ? (animatingTargetState[item.id] ??
+                                                !item.isCompleted)
+                                          : item.isCompleted;
+                                      final bool isDarkSheet =
+                                          Theme.of(context).brightness ==
+                                          Brightness.dark;
+                                      final Color checkColor = Color(
+                                        item.colorValue,
+                                      );
+                                      final bool isOtherDayRetained =
+                                          sessionRetainedTaskIds.contains(
+                                            item.id,
+                                          ) &&
+                                          item.from != null &&
+                                          DateTime(
+                                                item.from!.year,
+                                                item.from!.month,
+                                                item.from!.day,
+                                              ) !=
+                                              DateTime(
+                                                date.year,
+                                                date.month,
+                                                date.day,
+                                              );
+
+                                      return AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 450,
+                                        ),
+                                        curve: Curves.easeInOut,
                                         margin: const EdgeInsets.symmetric(
                                           vertical: 6,
                                         ),
-                                        shape: RoundedRectangleBorder(
+                                        decoration: BoxDecoration(
+                                          color: isAnimating &&
+                                                  effectiveCompleted
+                                              ? (isDarkSheet
+                                                    ? Colors.green.shade900
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          )
+                                                    : Colors.green.shade50)
+                                              : (effectiveCompleted
+                                                    ? (isDarkSheet
+                                                          ? Colors.grey.shade900
+                                                                .withValues(
+                                                                  alpha: 0.55,
+                                                                )
+                                                          : Colors
+                                                                .grey
+                                                                .shade100)
+                                                    : Theme.of(
+                                                        context,
+                                                      ).cardColor),
                                           borderRadius: BorderRadius.circular(
                                             12,
                                           ),
-                                          side: BorderSide(
-                                            color: Colors.grey.shade200,
-                                            width: 1,
+                                          border: Border.all(
+                                            color: isAnimating &&
+                                                    effectiveCompleted
+                                                ? Colors.green.shade400
+                                                : (isDarkSheet
+                                                      ? Colors.grey.shade800
+                                                      : Colors.grey.shade200),
+                                            width: isAnimating &&
+                                                    effectiveCompleted
+                                                ? 1.5
+                                                : 1,
                                           ),
                                         ),
                                         child: Padding(
@@ -8824,49 +9039,193 @@ class _CalendarScreenState extends State<CalendarScreen>
                                             children: [
                                               Row(
                                                 children: [
-                                                  Transform.translate(
-                                                    offset: const Offset(-8, 0),
-                                                    child: Checkbox(
-                                                      value: item.isCompleted,
-                                                      activeColor: Color(
-                                                        item.colorValue,
-                                                      ),
-                                                      shape: RoundedRectangleBorder(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              4,
-                                                            ),
-                                                      ),
-                                                      materialTapTargetSize:
-                                                          MaterialTapTargetSize
-                                                              .shrinkWrap,
-                                                      visualDensity:
-                                                          const VisualDensity(
-                                                            horizontal: -4.0,
-                                                            vertical: -4.0,
+                                                  GestureDetector(
+                                                    behavior: HitTestBehavior
+                                                        .opaque,
+                                                    onTap: () async {
+                                                      if (animatingTaskIds
+                                                          .contains(item.id)) {
+                                                        return;
+                                                      }
+                                                      final bool targetDone =
+                                                          !item.isCompleted;
+                                                      sheetSetState(() {
+                                                        animatingTaskIds.add(
+                                                          item.id,
+                                                        );
+                                                        animatingTargetState[item
+                                                                .id] =
+                                                            targetDone;
+                                                      });
+                                                      await Future.delayed(
+                                                        Duration(
+                                                          milliseconds:
+                                                              targetDone
+                                                              ? 900
+                                                              : 650,
+                                                        ),
+                                                      );
+                                                      if (!sheetContext
+                                                          .mounted) {
+                                                        return;
+                                                      }
+                                                      final String? affectedId =
+                                                          appState
+                                                              .toggleTaskCompletion(
+                                                                item.id,
+                                                              );
+                                                      sheetSetState(() {
+                                                        animatingTaskIds.remove(
+                                                          item.id,
+                                                        );
+                                                        animatingTargetState
+                                                            .remove(item.id);
+                                                        if (affectedId !=
+                                                            null) {
+                                                          sessionRetainedTaskIds
+                                                              .add(affectedId);
+                                                        }
+                                                      });
+                                                    },
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            right: 10.0,
+                                                            top: 2.0,
+                                                            bottom: 2.0,
                                                           ),
-                                                      onChanged: (bool? value) {
-                                                        appState
-                                                            .toggleTaskCompletion(
-                                                              item.id,
-                                                            );
-                                                      },
+                                                      child: AnimatedContainer(
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds: 380,
+                                                            ),
+                                                        curve: Curves.easeInOut,
+                                                        width: 22,
+                                                        height: 22,
+                                                        decoration: BoxDecoration(
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                5,
+                                                              ),
+                                                          color:
+                                                              effectiveCompleted
+                                                              ? checkColor
+                                                              : Colors
+                                                                    .transparent,
+                                                          border: Border.all(
+                                                            color:
+                                                                effectiveCompleted
+                                                                ? checkColor
+                                                                : Colors
+                                                                      .grey
+                                                                      .shade500,
+                                                            width: 2,
+                                                          ),
+                                                        ),
+                                                        child: AnimatedScale(
+                                                          scale:
+                                                              effectiveCompleted
+                                                              ? 1.0
+                                                              : 0.0,
+                                                          duration:
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    350,
+                                                              ),
+                                                          curve: Curves
+                                                              .easeOutBack,
+                                                          child: const Icon(
+                                                            Icons.check,
+                                                            size: 15,
+                                                            color: Colors.white,
+                                                          ),
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
                                                   Expanded(
-                                                    child: Transform.translate(
-                                                      offset: const Offset(
-                                                        -8,
-                                                        0,
-                                                      ),
-                                                      child:
-                                                          _buildSheetItemSubtitle(
-                                                            item,
-                                                            appState,
-                                                          ) ??
-                                                          const SizedBox.shrink(),
-                                                    ),
+                                                    child:
+                                                        _buildSheetItemSubtitle(
+                                                          item,
+                                                          appState,
+                                                        ) ??
+                                                        const SizedBox.shrink(),
                                                   ),
+                                                  if (isAnimating &&
+                                                      effectiveCompleted)
+                                                    Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                            right: 4,
+                                                          ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 8,
+                                                            vertical: 3,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors
+                                                            .green
+                                                            .shade600,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              10,
+                                                            ),
+                                                      ),
+                                                      child: const Text(
+                                                        'Yapıldı ✓',
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (!isAnimating &&
+                                                      isOtherDayRetained &&
+                                                      effectiveCompleted &&
+                                                      item.from != null)
+                                                    Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                            right: 4,
+                                                          ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 2,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors
+                                                            .grey
+                                                            .shade300
+                                                            .withValues(
+                                                              alpha: isDarkSheet
+                                                                  ? 0.2
+                                                                  : 0.7,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              8,
+                                                            ),
+                                                      ),
+                                                      child: Text(
+                                                        '${item.from!.day}.${item.from!.month}',
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          color: isDarkSheet
+                                                              ? Colors
+                                                                    .grey
+                                                                    .shade300
+                                                              : Colors
+                                                                    .grey
+                                                                    .shade700,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
                                                   IconButton(
                                                     icon: Icon(
                                                       item.isHidden
@@ -8991,47 +9350,72 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                 padding: const EdgeInsets.only(
                                                   left: 4.0,
                                                 ),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      item.id.startsWith(
-                                                            'rollover_',
-                                                          )
-                                                          ? (item.title
-                                                                    .startsWith(
-                                                                      '⚠️',
-                                                                    )
-                                                                ? item.title
-                                                                : '⚠️ ${item.title}')
-                                                          : item.title,
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 15,
-                                                        decoration:
-                                                            item.isCompleted
-                                                            ? TextDecoration
-                                                                  .lineThrough
-                                                            : null,
-                                                      ),
-                                                    ),
-                                                    if (item
-                                                        .details
-                                                        .isNotEmpty) ...[
-                                                      const SizedBox(height: 4),
-                                                      Text(
-                                                        item.details,
+                                                child: AnimatedOpacity(
+                                                  duration: const Duration(
+                                                    milliseconds: 450,
+                                                  ),
+                                                  opacity: effectiveCompleted
+                                                      ? 0.58
+                                                      : 1.0,
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      AnimatedDefaultTextStyle(
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds: 450,
+                                                            ),
                                                         style: TextStyle(
-                                                          fontSize: 13,
-                                                          color: Colors
-                                                              .grey
-                                                              .shade600,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 15,
+                                                          color: effectiveCompleted
+                                                              ? Colors.grey
+                                                              : (isDarkSheet
+                                                                    ? Colors
+                                                                          .white
+                                                                    : Colors
+                                                                          .black87),
+                                                          decoration:
+                                                              effectiveCompleted
+                                                              ? TextDecoration
+                                                                    .lineThrough
+                                                              : TextDecoration
+                                                                    .none,
+                                                        ),
+                                                        child: Text(
+                                                          item.id.startsWith(
+                                                                'rollover_',
+                                                              )
+                                                              ? (item.title
+                                                                        .startsWith(
+                                                                          '⚠️',
+                                                                        )
+                                                                    ? item.title
+                                                                    : '⚠️ ${item.title}')
+                                                              : item.title,
                                                         ),
                                                       ),
+                                                      if (item
+                                                          .details
+                                                          .isNotEmpty) ...[
+                                                        const SizedBox(
+                                                          height: 4,
+                                                        ),
+                                                        Text(
+                                                          item.details,
+                                                          style: TextStyle(
+                                                            fontSize: 13,
+                                                            color: Colors
+                                                                .grey
+                                                                .shade600,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ],
-                                                  ],
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -9316,6 +9700,8 @@ class _CalendarScreenState extends State<CalendarScreen>
             },
           ),
         );
+      },
+    );
       },
     );
   }

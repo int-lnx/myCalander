@@ -194,7 +194,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 setState(() {
                   _animatingTaskIds.add(task.id);
                 });
-                await Future.delayed(const Duration(milliseconds: 400));
+                await Future.delayed(const Duration(milliseconds: 750));
                 final hasRecurrence = task.recurrenceRule != null &&
                     task.recurrenceRule!.isNotEmpty;
                 if (hasRecurrence && !task.isCompleted && taskFrom != null) {
@@ -212,7 +212,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 }
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
+                duration: const Duration(milliseconds: 350),
                 curve: Curves.easeInOut,
                 width: 22,
                 height: 22,
@@ -223,7 +223,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 ),
                 child: AnimatedScale(
                   scale: isCompleted ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutBack,
                   child: const Icon(Icons.check, size: 14, color: Colors.white),
                 ),

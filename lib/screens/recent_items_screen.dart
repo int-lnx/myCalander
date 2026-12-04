@@ -159,7 +159,7 @@ class _RecentItemsScreenState extends State<RecentItemsScreen> {
             setState(() {
               _animatingTaskIds.add(task.id);
             });
-            await Future.delayed(const Duration(milliseconds: 400));
+            await Future.delayed(const Duration(milliseconds: 750));
             if (mounted) {
               appState.toggleTaskCompletion(task.id);
               setState(() {
@@ -168,7 +168,7 @@ class _RecentItemsScreenState extends State<RecentItemsScreen> {
             }
           },
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
+            duration: const Duration(milliseconds: 350),
             curve: Curves.easeInOut,
             width: 24,
             height: 24,
@@ -179,14 +179,14 @@ class _RecentItemsScreenState extends State<RecentItemsScreen> {
             ),
             child: AnimatedScale(
               scale: isCompleted ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 200),
+              duration: const Duration(milliseconds: 320),
               curve: Curves.easeOutBack,
               child: const Icon(Icons.check, size: 16, color: Colors.white),
             ),
           ),
         ),
         title: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 250),
+          duration: const Duration(milliseconds: 350),
           style: TextStyle(
             decoration: isCompleted ? TextDecoration.lineThrough : TextDecoration.none,
             color: isCompleted ? Colors.grey : (isDark ? Colors.white : Colors.black87),
