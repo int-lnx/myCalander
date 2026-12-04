@@ -24,7 +24,6 @@ import 'project_form_screen.dart';
 import 'all_timeline_screen.dart';
 import 'recent_items_screen.dart';
 import 'daily_notes_screen.dart';
-import 'weekly_matrix_screen.dart';
 import 'plan_screen.dart' show PlanScreen;
 import 'custom_recurrence_dialog.dart';
 import '../utils/rrule_translator.dart';
@@ -149,6 +148,8 @@ class _CalendarScreenState extends State<CalendarScreen>
   bool _draftIsTrackingEnabled = false;
   bool _draftShowInMonthView = true;
   int _lastHandledQuickAddTrigger = 0;
+  String? _lastAppliedDraftKeywordRuleId;
+  String? _appliedDraftKeywordLabel;
 
   static const List<int> _draftColorPalette = [
     0xFF2196F3, // Blue
@@ -2906,8 +2907,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     if (appState.showPlanView ||
         appState.showSeritView ||
         appState.showRecentView ||
-        appState.showDailyNotesView ||
-        appState.showWeekly2View) {
+        appState.showDailyNotesView) {
       if (_copiedItem != null ||
           _manipulatedCardId != null ||
           _isDraftActive ||
@@ -2933,9 +2933,6 @@ class _CalendarScreenState extends State<CalendarScreen>
       }
       if (appState.showRecentView) {
         return const RecentItemsScreen();
-      }
-      if (appState.showWeekly2View) {
-        return const WeeklyMatrixScreen();
       }
       return const DailyNotesScreen();
     }
@@ -6840,6 +6837,8 @@ class _CalendarScreenState extends State<CalendarScreen>
         _draftIsAllDay = false;
         _draftSheetExpanded = false;
         _draftSheetHeight = 172.0;
+        _lastAppliedDraftKeywordRuleId = null;
+        _appliedDraftKeywordLabel = null;
       } else if (isTask != null && isTask != _draftIsTask) {
         _draftIsTask = isTask;
         _draftTag = defaultTag;
@@ -7011,11 +7010,65 @@ class _CalendarScreenState extends State<CalendarScreen>
       _isDraftActive = false;
       _draftSheetExpanded = false;
       _draftSheetHeight = 172.0;
+      _lastAppliedDraftKeywordRuleId = null;
+      _appliedDraftKeywordLabel = null;
       if (_manipulatedCardId == _draftItemId) {
         _manipulatedCardId = null;
         _manipulatedCardFrom = null;
       }
     });
+  }
+
+  void _applyKeywordRuleToDraft(AppState appState, String rawTitle) {
+    final rule = appState.matchWeeklyKeywordRule(rawTitle);
+    if (rule == null) {
+      if (_lastAppliedDraftKeywordRuleId != null) {
+        _lastAppliedDraftKeywordRuleId = null;
+        _appliedDraftKeywordLabel = null;
+      }
+      return;
+    }
+    if (_lastAppliedDraftKeywordRuleId == rule.id) {
+      return;
+    }
+    _lastAppliedDraftKeywordRuleId = rule.id;
+    _appliedDraftKeywordLabel = rule.keyword;
+    _draftColorValue = appState.resolveKeywordRuleColor(rule);
+
+    final availableTags = _draftIsTask ? appState.taskTags : appState.eventTags;
+    if (rule.linkedTag != null && rule.linkedTag!.isNotEmpty) {
+      if (availableTags.contains(rule.linkedTag!)) {
+        _draftTag = rule.linkedTag!;
+      } else if (!_draftIsTask) {
+        _draftTag = rule.linkedTag!;
+      }
+      final subMap = _draftIsTask ? appState.taskSubTags : appState.eventSubTags;
+      final subs = subMap[_draftTag] ?? const [];
+      if (rule.linkedSubTag != null && subs.contains(rule.linkedSubTag!)) {
+        _draftSubTag = rule.linkedSubTag;
+      } else {
+        _draftSubTag = null;
+      }
+    } else if (rule.linkedProjectId != null &&
+        rule.linkedProjectId!.isNotEmpty) {
+      final proj = appState.projects
+          .where((p) => p.id == rule.linkedProjectId)
+          .firstOrNull;
+      if (proj != null && availableTags.contains(proj.tag)) {
+        _draftTag = proj.tag;
+        _draftSubTag = null;
+      }
+    }
+
+    if (rule.linkedProjectId != null && rule.linkedProjectId!.isNotEmpty) {
+      if (appState.projects.any((p) => p.id == rule.linkedProjectId)) {
+        _draftProjectId = rule.linkedProjectId;
+      }
+    }
+
+    if (rule.notificationMinutesBefore != null) {
+      _draftNotificationOffsets = [rule.notificationMinutesBefore!];
+    }
   }
 
   void _saveInteractiveDraft(AppState appState) {
@@ -7035,24 +7088,15 @@ class _CalendarScreenState extends State<CalendarScreen>
         ? _previewTo!
         : _draftTo;
 
-    // Dinamik Kelime Kuralı (WeeklyKeywordRule) kontrolü
-    final dynRule = appState.findWeeklyKeywordRule(title);
-    int finalColor = _draftColorValue;
-    String finalTag = _draftTag;
-    String? finalProjectId = _draftProjectId;
-    List<int> finalNotifs = List<int>.from(_draftNotificationOffsets);
-    if (dynRule != null) {
-      finalColor = appState.resolveKeywordRuleColor(dynRule);
-      if (dynRule.linkedTag != null && dynRule.linkedTag!.isNotEmpty) {
-        finalTag = dynRule.linkedTag!;
-      }
-      if (finalProjectId == null && dynRule.linkedProjectId != null) {
-        finalProjectId = dynRule.linkedProjectId;
-      }
-      if (finalNotifs.isEmpty && dynRule.notificationMinutesBefore != null) {
-        finalNotifs = [dynRule.notificationMinutesBefore!];
-      }
+    // Eğer başlık yapıştırıldıysa ve onChanged henüz kuralı uygulamadıysa bir kez uygula
+    if (_lastAppliedDraftKeywordRuleId == null) {
+      _applyKeywordRuleToDraft(appState, title);
     }
+
+    final int finalColor = _draftColorValue;
+    final String finalTag = _draftTag;
+    final String? finalProjectId = _draftProjectId;
+    final List<int> finalNotifs = List<int>.from(_draftNotificationOffsets);
 
     if (_draftIsTask) {
       final newTask = TaskItem(
@@ -7545,20 +7589,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                   focusNode: _draftTitleFocusNode,
                   textInputAction: TextInputAction.done,
                   onChanged: (val) {
-                    final rule = appState.findWeeklyKeywordRule(val.trim());
                     setState(() {
-                      if (rule != null) {
-                        _draftColorValue = appState.resolveKeywordRuleColor(
-                          rule,
-                        );
-                        if (rule.linkedTag != null &&
-                            rule.linkedTag!.isNotEmpty) {
-                          _draftTag = rule.linkedTag!;
-                        }
-                        if (rule.linkedProjectId != null) {
-                          _draftProjectId = rule.linkedProjectId;
-                        }
-                      }
+                      _applyKeywordRuleToDraft(appState, val);
                     });
                   },
                   onSubmitted: (_) => _saveInteractiveDraft(appState),
@@ -7582,13 +7614,47 @@ class _CalendarScreenState extends State<CalendarScreen>
                       color: accentColor,
                     ),
                     suffixIcon: _draftTitleCtrl.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 16),
-                            onPressed: () {
-                              setState(() {
-                                _draftTitleCtrl.clear();
-                              });
-                            },
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_appliedDraftKeywordLabel != null)
+                                Container(
+                                  margin: const EdgeInsets.only(right: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Color(
+                                      _draftColorValue,
+                                    ).withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: Color(
+                                        _draftColorValue,
+                                      ).withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '⚡ $_draftTag',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(_draftColorValue),
+                                    ),
+                                  ),
+                                ),
+                              IconButton(
+                                icon: const Icon(Icons.clear, size: 16),
+                                onPressed: () {
+                                  setState(() {
+                                    _draftTitleCtrl.clear();
+                                    _lastAppliedDraftKeywordRuleId = null;
+                                    _appliedDraftKeywordLabel = null;
+                                  });
+                                },
+                              ),
+                            ],
                           )
                         : null,
                     filled: true,

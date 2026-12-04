@@ -68,7 +68,9 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   static Widget buildFormattedText(String text, TextStyle baseStyle, {int? maxLines, TextOverflow? overflow}) {
-    final RegExp exp = RegExp(r'(%%%.*?%%%|%%.*?%%|__.*?__|~~.*?~~)');
+    final RegExp exp = RegExp(
+      r'(%%%(?!%)[^\n]+?(?<!%)%%%|%%(?!%)[^\n]+?(?<!%)%%|(?<!_)__(?!_)[^\n]+?(?<!_)__(?!_)|~~(?!~)[^\n]+?(?<!~)~~)',
+    );
     final List<TextSpan> spans = [];
     int start = 0;
 
@@ -77,26 +79,48 @@ class _NotesScreenState extends State<NotesScreen> {
         spans.add(TextSpan(text: text.substring(start, match.start), style: baseStyle));
       }
       final String matchText = match.group(0)!;
-      if (matchText.startsWith('%%%') && matchText.endsWith('%%%') && matchText.length >= 6) {
-        spans.add(TextSpan(
-          text: matchText.substring(3, matchText.length - 3),
-          style: baseStyle.copyWith(fontWeight: FontWeight.bold, fontStyle: FontStyle.italic),
-        ));
-      } else if (matchText.startsWith('%%') && matchText.endsWith('%%') && matchText.length >= 4) {
-        spans.add(TextSpan(
-          text: matchText.substring(2, matchText.length - 2),
-          style: baseStyle.copyWith(fontWeight: FontWeight.bold),
-        ));
-      } else if (matchText.startsWith('__') && matchText.endsWith('__') && matchText.length >= 4) {
-        spans.add(TextSpan(
-          text: matchText.substring(2, matchText.length - 2),
-          style: baseStyle.copyWith(fontStyle: FontStyle.italic),
-        ));
-      } else if (matchText.startsWith('~~') && matchText.endsWith('~~') && matchText.length >= 4) {
-        spans.add(TextSpan(
-          text: matchText.substring(2, matchText.length - 2),
-          style: baseStyle.copyWith(decoration: TextDecoration.lineThrough),
-        ));
+      if (matchText.startsWith('%%%') && matchText.endsWith('%%%') && matchText.length > 6) {
+        final inner = matchText.substring(3, matchText.length - 3);
+        if (inner.replaceAll('%', '').trim().isNotEmpty) {
+          spans.add(TextSpan(
+            text: inner,
+            style: baseStyle.copyWith(fontWeight: FontWeight.bold, fontStyle: FontStyle.italic),
+          ));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else if (matchText.startsWith('%%') && matchText.endsWith('%%') && matchText.length > 4) {
+        final inner = matchText.substring(2, matchText.length - 2);
+        if (inner.replaceAll('%', '').trim().isNotEmpty) {
+          spans.add(TextSpan(
+            text: inner,
+            style: baseStyle.copyWith(fontWeight: FontWeight.bold),
+          ));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else if (matchText.startsWith('__') && matchText.endsWith('__') && matchText.length > 4) {
+        final inner = matchText.substring(2, matchText.length - 2);
+        if (inner.replaceAll('_', '').trim().isNotEmpty) {
+          spans.add(TextSpan(
+            text: inner,
+            style: baseStyle.copyWith(fontStyle: FontStyle.italic),
+          ));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else if (matchText.startsWith('~~') && matchText.endsWith('~~') && matchText.length > 4) {
+        final inner = matchText.substring(2, matchText.length - 2);
+        if (inner.replaceAll('~', '').trim().isNotEmpty) {
+          spans.add(TextSpan(
+            text: inner,
+            style: baseStyle.copyWith(decoration: TextDecoration.lineThrough),
+          ));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else {
+        spans.add(TextSpan(text: matchText, style: baseStyle));
       }
       start = match.end;
     }
@@ -1183,7 +1207,9 @@ class FormattedTextEditingController extends TextEditingController {
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final baseStyle = style ?? const TextStyle();
-    final RegExp exp = RegExp(r'(%%%.*?%%%|%%.*?%%|__.*?__|~~.*?~~)');
+    final RegExp exp = RegExp(
+      r'(%%%(?!%)[^\n]+?(?<!%)%%%|%%(?!%)[^\n]+?(?<!%)%%|(?<!_)__(?!_)[^\n]+?(?<!_)__(?!_)|~~(?!~)[^\n]+?(?<!~)~~)',
+    );
     final List<TextSpan> spans = [];
     int start = 0;
 
@@ -1192,38 +1218,56 @@ class FormattedTextEditingController extends TextEditingController {
         spans.add(TextSpan(text: text.substring(start, match.start), style: baseStyle));
       }
       final String matchText = match.group(0)!;
-      if (matchText.startsWith('%%%') && matchText.endsWith('%%%') && matchText.length >= 6) {
+      if (matchText.startsWith('%%%') && matchText.endsWith('%%%') && matchText.length > 6) {
         final innerText = matchText.substring(3, matchText.length - 3);
-        spans.add(TextSpan(text: '%%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-        spans.add(TextSpan(
-          text: innerText,
-          style: baseStyle.copyWith(fontWeight: FontWeight.bold, fontStyle: FontStyle.italic),
-        ));
-        spans.add(TextSpan(text: '%%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-      } else if (matchText.startsWith('%%') && matchText.endsWith('%%') && matchText.length >= 4) {
+        if (innerText.replaceAll('%', '').trim().isNotEmpty) {
+          spans.add(TextSpan(text: '%%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+          spans.add(TextSpan(
+            text: innerText,
+            style: baseStyle.copyWith(fontWeight: FontWeight.bold, fontStyle: FontStyle.italic),
+          ));
+          spans.add(TextSpan(text: '%%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else if (matchText.startsWith('%%') && matchText.endsWith('%%') && matchText.length > 4) {
         final innerText = matchText.substring(2, matchText.length - 2);
-        spans.add(TextSpan(text: '%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-        spans.add(TextSpan(
-          text: innerText,
-          style: baseStyle.copyWith(fontWeight: FontWeight.bold),
-        ));
-        spans.add(TextSpan(text: '%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-      } else if (matchText.startsWith('__') && matchText.endsWith('__') && matchText.length >= 4) {
+        if (innerText.replaceAll('%', '').trim().isNotEmpty) {
+          spans.add(TextSpan(text: '%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+          spans.add(TextSpan(
+            text: innerText,
+            style: baseStyle.copyWith(fontWeight: FontWeight.bold),
+          ));
+          spans.add(TextSpan(text: '%%', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else if (matchText.startsWith('__') && matchText.endsWith('__') && matchText.length > 4) {
         final innerText = matchText.substring(2, matchText.length - 2);
-        spans.add(TextSpan(text: '__', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-        spans.add(TextSpan(
-          text: innerText,
-          style: baseStyle.copyWith(fontStyle: FontStyle.italic),
-        ));
-        spans.add(TextSpan(text: '__', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-      } else if (matchText.startsWith('~~') && matchText.endsWith('~~') && matchText.length >= 4) {
+        if (innerText.replaceAll('_', '').trim().isNotEmpty) {
+          spans.add(TextSpan(text: '__', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+          spans.add(TextSpan(
+            text: innerText,
+            style: baseStyle.copyWith(fontStyle: FontStyle.italic),
+          ));
+          spans.add(TextSpan(text: '__', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else if (matchText.startsWith('~~') && matchText.endsWith('~~') && matchText.length > 4) {
         final innerText = matchText.substring(2, matchText.length - 2);
-        spans.add(TextSpan(text: '~~', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
-        spans.add(TextSpan(
-          text: innerText,
-          style: baseStyle.copyWith(decoration: TextDecoration.lineThrough),
-        ));
-        spans.add(TextSpan(text: '~~', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+        if (innerText.replaceAll('~', '').trim().isNotEmpty) {
+          spans.add(TextSpan(text: '~~', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+          spans.add(TextSpan(
+            text: innerText,
+            style: baseStyle.copyWith(decoration: TextDecoration.lineThrough),
+          ));
+          spans.add(TextSpan(text: '~~', style: baseStyle.copyWith(color: Colors.transparent, fontSize: 0.1)));
+        } else {
+          spans.add(TextSpan(text: matchText, style: baseStyle));
+        }
+      } else {
+        spans.add(TextSpan(text: matchText, style: baseStyle));
       }
       start = match.end;
     }

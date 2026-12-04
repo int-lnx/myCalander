@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
 import '../utils/csv_handler.dart';
 import '../services/backup_service.dart';
+import '../services/notification_service.dart';
 import '../models/project.dart';
 import '../models/project_evaluation.dart';
 import '../models/event.dart';
@@ -407,6 +409,117 @@ class SettingsScreen extends StatelessWidget {
                 }
               },
             ),
+          ),
+          const Divider(),
+          const SizedBox(height: 16),
+          const Text(
+            'Bildirimler',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.blue),
+          ),
+          const SizedBox(height: 8),
+          StatefulBuilder(
+            builder: (context, setNotifState) {
+              final perm = NotificationService.getWebPermissionStatus();
+              final scheduledCount = NotificationService.getScheduledWebNotificationCount();
+              String permText;
+              Color permColor;
+              if (!kIsWeb) {
+                permText = 'Yerel Cihaz Bildirimleri Aktif';
+                permColor = Colors.green;
+              } else if (perm == 'granted') {
+                permText = 'İzin Verildi ($scheduledCount zamanlanmış bildirim)';
+                permColor = Colors.green;
+              } else if (perm == 'denied') {
+                permText = 'Engellendi (Tarayıcı/Chrome ayarlarından izin verin)';
+                permColor = Colors.red;
+              } else if (perm == 'unsupported') {
+                permText = 'Bu tarayıcı bildirimleri desteklemiyor';
+                permColor = Colors.grey;
+              } else {
+                permText = 'İzin Bekleniyor';
+                permColor = Colors.orange;
+              }
+
+              return Card(
+                margin: const EdgeInsets.symmetric(vertical: 4.0),
+                child: Padding(
+                  padding: const EdgeInsets.all(14.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.notifications_active, color: permColor, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Bildirim Durumu',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  permText,
+                                  style: TextStyle(fontSize: 12.5, color: permColor, fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (kIsWeb) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Chrome mobil uygulama (PWA) bildirimleri Service Worker üzerinden gönderilir. Uygulama açık veya arka planda beklerken bildirim alırsınız; tamamen kapatıldığında Android tarayıcı zamanlayıcıları durdurabilir.',
+                          style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (kIsWeb && perm != 'granted')
+                            ElevatedButton.icon(
+                              icon: const Icon(Icons.notifications_outlined, size: 18),
+                              label: const Text('Bildirim İzni İste'),
+                              onPressed: () async {
+                                await NotificationService.requestPermissions();
+                                setNotifState(() {});
+                              },
+                            ),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.blue.shade50,
+                              foregroundColor: Colors.blue.shade800,
+                            ),
+                            icon: const Icon(Icons.send_rounded, size: 17),
+                            label: const Text('Test Bildirimi Gönder'),
+                            onPressed: () async {
+                              final ok = await NotificationService.sendTestNotification();
+                              setNotifState(() {});
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'Test bildirimi gönderildi!'
+                                        : 'Bildirim gönderilemedi. Tarayıcı ve telefon bildirim izinlerini kontrol edin.',
+                                  ),
+                                  backgroundColor: ok ? Colors.green : Colors.red,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
           const Divider(),
           const SizedBox(height: 16),

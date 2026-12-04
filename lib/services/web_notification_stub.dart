@@ -1,17 +1,18 @@
 import 'dart:async';
 
-Future<void> requestWebNotificationPermissionImpl() async {
-  // Stub
-}
+String getWebNotificationPermissionImpl() => 'unsupported';
 
-void showWebNotificationImpl(String title, String body) {
-  // Stub
-}
+Future<String> requestWebNotificationPermissionImpl() async => 'unsupported';
 
-void scheduleWebNotificationImpl(String id, String title, String body, DateTime triggerTime) {
+Future<bool> showWebNotificationImpl(String title, String body) async => false;
+
+void scheduleWebNotificationImpl(
+    String id, String title, String body, DateTime triggerTime) {
   // Stub
 }
 
 void cancelWebNotificationImpl(String id) {
   // Stub
 }
+
+int getScheduledWebNotificationCountImpl() => 0;

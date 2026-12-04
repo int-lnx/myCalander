@@ -523,4 +523,45 @@ class NotificationService {
       }
     } catch (_) {}
   }
+
+  static String getWebPermissionStatus() {
+    if (!kIsWeb) return 'native';
+    return WebNotificationHelper.getPermissionStatus();
+  }
+
+  static int getScheduledWebNotificationCount() {
+    if (!kIsWeb) return 0;
+    return WebNotificationHelper.getScheduledCount();
+  }
+
+  static Future<bool> sendTestNotification() async {
+    if (kIsWeb) {
+      return await WebNotificationHelper.showNotification(
+        'MyPlan Test Bildirimi',
+        'Bildirimler bu cihazda aktif olarak çalışıyor!',
+      );
+    }
+    try {
+      const AndroidNotificationDetails androidDetails =
+          AndroidNotificationDetails(
+            'my_plan_events_channel',
+            'Plan-A Etkinlik Bildirimleri',
+            channelDescription: 'Etkinlik hatırlatıcıları için bildirim kanalı.',
+            importance: Importance.max,
+            priority: Priority.high,
+          );
+      const NotificationDetails details = NotificationDetails(
+        android: androidDetails,
+      );
+      await _notificationsPlugin.show(
+        id: 999999,
+        title: 'MyPlan Test Bildirimi',
+        body: 'Bildirimler bu cihazda aktif olarak çalışıyor!',
+        notificationDetails: details,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

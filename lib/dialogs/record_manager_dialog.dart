@@ -66,7 +66,7 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
   DateTime _repeatStartDate = DateTime.now();
   DateTime _repeatEndDate = DateTime.now().add(const Duration(days: 30));
   bool _repeatAddToCalendar = true;
-  bool _repeatAddToWeeklyMatrix = true;
+  bool _repeatAddToWeeklyMatrix = false;
   String? _repeatDetectedNote;
   bool _hasAutoDetectedInit = false;
 
@@ -419,7 +419,7 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                                 borderRadius: BorderRadius.all(Radius.circular(6)),
                               ),
                               child: const Text(
-                                'v3.19',
+                                'v3.20',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
@@ -430,7 +430,7 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                           ],
                         ),
                         Text(
-                          'Takvim ve Haftalık-2 kayıtlarını yönetin',
+                          'Takvim kayıtlarını toplu yönetin',
                           style: TextStyle(fontSize: 11, color: Colors.grey),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1218,21 +1218,6 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   ),
                   onChanged: (val) {
                     setState(() => _repeatAddToCalendar = val ?? true);
-                  },
-                ),
-              ),
-              Expanded(
-                child: CheckboxListTile(
-                  value: _repeatAddToWeeklyMatrix,
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: Colors.purple,
-                  title: const Text(
-                    'Haftalık-2 Tablosu',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                  ),
-                  onChanged: (val) {
-                    setState(() => _repeatAddToWeeklyMatrix = val ?? true);
                   },
                 ),
               ),

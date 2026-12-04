@@ -4,6 +4,7 @@ class WeeklyKeywordRule {
   final int colorValue;
   final String? linkedProjectId;
   final String? linkedTag;
+  final String? linkedSubTag;
   final int? notificationMinutesBefore;
 
   const WeeklyKeywordRule({
@@ -12,6 +13,7 @@ class WeeklyKeywordRule {
     required this.colorValue,
     this.linkedProjectId,
     this.linkedTag,
+    this.linkedSubTag,
     this.notificationMinutesBefore,
   });
 
@@ -21,9 +23,11 @@ class WeeklyKeywordRule {
     int? colorValue,
     String? linkedProjectId,
     String? linkedTag,
+    String? linkedSubTag,
     int? notificationMinutesBefore,
     bool clearLinkedProject = false,
     bool clearLinkedTag = false,
+    bool clearLinkedSubTag = false,
     bool clearNotification = false,
   }) {
     return WeeklyKeywordRule(
@@ -34,6 +38,9 @@ class WeeklyKeywordRule {
           ? null
           : (linkedProjectId ?? this.linkedProjectId),
       linkedTag: clearLinkedTag ? null : (linkedTag ?? this.linkedTag),
+      linkedSubTag: clearLinkedSubTag
+          ? null
+          : (linkedSubTag ?? this.linkedSubTag),
       notificationMinutesBefore: clearNotification
           ? null
           : (notificationMinutesBefore ?? this.notificationMinutesBefore),
@@ -60,6 +67,7 @@ class WeeklyKeywordRule {
       'colorValue': colorValue,
       'linkedProjectId': linkedProjectId,
       'linkedTag': linkedTag,
+      'linkedSubTag': linkedSubTag,
       'notificationMinutesBefore': notificationMinutesBefore,
     };
   }
@@ -71,7 +79,9 @@ class WeeklyKeywordRule {
       colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF2196F3,
       linkedProjectId: json['linkedProjectId'] as String?,
       linkedTag: json['linkedTag'] as String?,
-      notificationMinutesBefore: (json['notificationMinutesBefore'] as num?)?.toInt(),
+      linkedSubTag: json['linkedSubTag'] as String?,
+      notificationMinutesBefore:
+          (json['notificationMinutesBefore'] as num?)?.toInt(),
     );
   }
 }

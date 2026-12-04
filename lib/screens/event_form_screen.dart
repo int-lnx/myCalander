@@ -66,6 +66,8 @@ class _EventFormScreenState extends State<EventFormScreen> {
   int _untilOffsetMinutes = 0;
   String _untilReference = 'start';
   late bool _showInMonthView;
+  String? _lastAppliedKeywordRuleId;
+  String? _appliedKeywordLabel;
 
   final List<int> _colors = const [
     0xFF2196F3, // Blue
@@ -1497,12 +1499,106 @@ class _EventFormScreenState extends State<EventFormScreen> {
                       children: [
                         TextFormField(
                           controller: _titleController,
-                          decoration: const InputDecoration(
+                          onChanged: (val) {
+                            // Akıllı kelime kuralı SADECE yeni oluşturulacak kayıtları etkiler,
+                            // mevcut/geçmiş kayıtları kesinlikle değiştirmez.
+                            if (widget.existingEvent != null) return;
+                            final rule = appState.matchWeeklyKeywordRule(val);
+                            if (rule == null) {
+                              if (_lastAppliedKeywordRuleId != null) {
+                                setState(() {
+                                  _lastAppliedKeywordRuleId = null;
+                                  _appliedKeywordLabel = null;
+                                });
+                              }
+                              return;
+                            }
+                            if (_lastAppliedKeywordRuleId == rule.id) return;
+                            setState(() {
+                              _lastAppliedKeywordRuleId = rule.id;
+                              _appliedKeywordLabel = rule.keyword;
+                              _colorValue = appState.resolveKeywordRuleColor(
+                                rule,
+                              );
+                              if (rule.linkedTag != null &&
+                                  rule.linkedTag!.isNotEmpty) {
+                                _tag = rule.linkedTag!;
+                                _tagController.text = _tag;
+                                final subs =
+                                    appState.eventSubTags[_tag] ?? const [];
+                                if (rule.linkedSubTag != null &&
+                                    subs.contains(rule.linkedSubTag!)) {
+                                  _subTag = rule.linkedSubTag;
+                                } else {
+                                  _subTag = null;
+                                }
+                              } else if (rule.linkedProjectId != null &&
+                                  rule.linkedProjectId!.isNotEmpty) {
+                                final proj = appState.projects
+                                    .where((p) => p.id == rule.linkedProjectId)
+                                    .firstOrNull;
+                                if (proj != null &&
+                                    appState.eventTags.contains(proj.tag)) {
+                                  _tag = proj.tag;
+                                  _tagController.text = _tag;
+                                  _subTag = null;
+                                }
+                              }
+                              if (rule.linkedProjectId != null &&
+                                  rule.linkedProjectId!.isNotEmpty &&
+                                  appState.projects.any(
+                                    (p) => p.id == rule.linkedProjectId,
+                                  )) {
+                                _projectId = rule.linkedProjectId;
+                              }
+                              if (rule.notificationMinutesBefore != null) {
+                                _notificationOffsets = [
+                                  rule.notificationMinutesBefore!,
+                                ];
+                              }
+                            });
+                          },
+                          decoration: InputDecoration(
                             labelText: 'Etkinlik Başlığı',
                             isDense: true,
-                            prefixIcon: Icon(Icons.title, size: 20),
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
+                            prefixIcon: const Icon(Icons.title, size: 20),
+                            suffixIcon: _appliedKeywordLabel != null
+                                ? Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: Center(
+                                      widthFactor: 1,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Color(
+                                            _colorValue,
+                                          ).withValues(alpha: 0.14),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          border: Border.all(
+                                            color: Color(
+                                              _colorValue,
+                                            ).withValues(alpha: 0.55),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '⚡ $_appliedKeywordLabel',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(_colorValue),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                            border: const OutlineInputBorder(),
+                            contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 12,
                             ),

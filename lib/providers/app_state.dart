@@ -46,7 +46,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.19';
+  static const String appVersion = '3.20';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -4772,6 +4772,41 @@ class AppState extends ChangeNotifier {
         .firstOrNull;
   }
 
+  /// Yeni kayıt oluşturulurken başlık içinde eşleşen en uygun kelime kuralını bulur.
+  /// Önce birebir eşleşmeye, yoksa uzun anahtar kelimeden kısaya doğru içerme eşleşmesine bakar.
+  WeeklyKeywordRule? matchWeeklyKeywordRule(String title) {
+    final lower = title.trim().toLowerCase();
+    if (lower.isEmpty || _weeklyKeywordRules.isEmpty) return null;
+
+    // 1. Birebir eşleşme
+    for (final rule in _weeklyKeywordRules) {
+      final kw = rule.keyword.trim().toLowerCase();
+      if (kw.isNotEmpty && lower == kw) {
+        return rule;
+      }
+    }
+
+    // 2. Uzun kelimeler öncelikli olmak üzere içerme / kelime sınırı eşleşmesi
+    final sorted = List<WeeklyKeywordRule>.from(_weeklyKeywordRules)
+      ..sort((a, b) => b.keyword.trim().length.compareTo(a.keyword.trim().length));
+
+    final tokens = lower
+        .split(RegExp(r'[\s,.:;\-_/()]+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    for (final rule in sorted) {
+      final kw = rule.keyword.trim().toLowerCase();
+      if (kw.isEmpty) continue;
+      if (kw.length <= 2) {
+        if (tokens.contains(kw)) return rule;
+      } else {
+        if (lower.contains(kw)) return rule;
+      }
+    }
+    return null;
+  }
+
   void renameWeeklyKeywordRule(String oldKeyword, String newKeyword) {
     final idx = _weeklyKeywordRules.indexWhere(
       (r) => r.keyword.trim().toLowerCase() == oldKeyword.trim().toLowerCase(),
@@ -4794,6 +4829,7 @@ class AppState extends ChangeNotifier {
         colorValue: src.colorValue,
         linkedProjectId: src.linkedProjectId,
         linkedTag: src.linkedTag,
+        linkedSubTag: src.linkedSubTag,
         notificationMinutesBefore: src.notificationMinutesBefore,
       );
       addWeeklyKeywordRule(newRule);
@@ -5085,6 +5121,11 @@ class AppState extends ChangeNotifier {
   }
 
   int resolveKeywordRuleColor(WeeklyKeywordRule rule) {
+    if (rule.linkedTag != null && rule.linkedTag!.isNotEmpty) {
+      return getEventTagColor(rule.linkedTag!) ??
+          getTaskTagColor(rule.linkedTag!) ??
+          rule.colorValue;
+    }
     if (rule.linkedProjectId != null && rule.linkedProjectId!.isNotEmpty) {
       final proj = _projects.where((p) => p.id == rule.linkedProjectId).firstOrNull;
       if (proj != null) {
@@ -5092,11 +5133,6 @@ class AppState extends ChangeNotifier {
             getTaskTagColor(proj.tag) ??
             proj.colorValue;
       }
-    }
-    if (rule.linkedTag != null && rule.linkedTag!.isNotEmpty) {
-      return getEventTagColor(rule.linkedTag!) ??
-          getTaskTagColor(rule.linkedTag!) ??
-          rule.colorValue;
     }
     return rule.colorValue;
   }
