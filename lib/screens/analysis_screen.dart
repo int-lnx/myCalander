@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
@@ -63,6 +64,21 @@ class AnalysisScreen extends StatefulWidget {
 class _AnalysisScreenState extends State<AnalysisScreen> {
   DateTime _focusedDate = DateTime.now();
   String _timeRange = 'Haftalık'; // 'Günlük', 'Haftalık', 'Aylık'
+  Timer? _liveClockTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _liveClockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveClockTimer?.cancel();
+    super.dispose();
+  }
 
   /// Seçili tarihin içinde bulunduğu takvim haftasının 7 gününü döndürür
   /// (`firstDayOfWeek`: 1=Pazartesi, 6=Cumartesi, 7=Pazar).
@@ -213,6 +229,269 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       return hours.round().toString();
     }
     return hours.toStringAsFixed(1);
+  }
+
+  String _formatHoursMinutes(double hours) {
+    final totalMins = (hours * 60).round().clamp(0, 1000000);
+    final h = totalMins ~/ 60;
+    final m = totalMins % 60;
+    if (h > 0 && m > 0) return '$h sa $m dk';
+    if (h > 0) return '$h sa';
+    return '$m dk';
+  }
+
+  /// Verilen [windowStart, windowEnd] aralığındaki etkinliklerin üst üste binmeleri
+  /// birleştirerek gerçek dolu dakika toplamını hesaplar.
+  int _computeMergedBusyMinutes(
+    List<_EventSpan> spans,
+    DateTime windowStart,
+    DateTime windowEnd,
+  ) {
+    if (!windowEnd.isAfter(windowStart)) return 0;
+    final int windowStartMs = windowStart.millisecondsSinceEpoch;
+    final int windowEndMs = windowEnd.millisecondsSinceEpoch;
+
+    final List<List<int>> intervals = [];
+    for (final span in spans) {
+      int s = span.from.millisecondsSinceEpoch;
+      int e = span.to.millisecondsSinceEpoch;
+      if (e <= windowStartMs || s >= windowEndMs) continue;
+      if (s < windowStartMs) s = windowStartMs;
+      if (e > windowEndMs) e = windowEndMs;
+      if (e > s) intervals.add([s, e]);
+    }
+    if (intervals.isEmpty) return 0;
+
+    intervals.sort((a, b) => a[0].compareTo(b[0]));
+    int totalMs = 0;
+    int curS = intervals[0][0];
+    int curE = intervals[0][1];
+    for (int i = 1; i < intervals.length; i++) {
+      final nextS = intervals[i][0];
+      final nextE = intervals[i][1];
+      if (nextS <= curE) {
+        if (nextE > curE) curE = nextE;
+      } else {
+        totalMs += (curE - curS);
+        curS = nextS;
+        curE = nextE;
+      }
+    }
+    totalMs += (curE - curS);
+    return (totalMs / 60000.0).round();
+  }
+
+  Widget _buildWeeklyFreeTimeRow(
+    List<DateTime> weekDays,
+    List<_EventSpan> weekSpans,
+    bool isDark,
+  ) {
+    final DateTime weekStart = DateTime(
+      weekDays.first.year,
+      weekDays.first.month,
+      weekDays.first.day,
+    );
+    final DateTime weekEndExclusive = weekStart.add(const Duration(days: 7));
+    const int totalWeekMins = 7 * 24 * 60; // 168 saat
+
+    final int busyWeekMins = _computeMergedBusyMinutes(
+      weekSpans,
+      weekStart,
+      weekEndExclusive,
+    ).clamp(0, totalWeekMins);
+    final int freeWeekMins = (totalWeekMins - busyWeekMins).clamp(
+      0,
+      totalWeekMins,
+    );
+
+    final DateTime now = DateTime.now();
+    final bool isPastWeek = !now.isBefore(weekEndExclusive);
+    final bool isFutureWeek = now.isBefore(weekStart);
+
+    int remainingTotalMins;
+    int remainingBusyMins;
+    int remainingFreeMins;
+    String remainingSubLabel;
+
+    if (isPastWeek) {
+      remainingTotalMins = 0;
+      remainingBusyMins = 0;
+      remainingFreeMins = 0;
+      remainingSubLabel = 'Bu hafta tamamlandı';
+    } else if (isFutureWeek) {
+      remainingTotalMins = totalWeekMins;
+      remainingBusyMins = busyWeekMins;
+      remainingFreeMins = freeWeekMins;
+      remainingSubLabel = 'Hafta henüz başlamadı (168 sa)';
+    } else {
+      remainingTotalMins = weekEndExclusive
+          .difference(now)
+          .inMinutes
+          .clamp(0, totalWeekMins);
+      remainingBusyMins = _computeMergedBusyMinutes(
+        weekSpans,
+        now,
+        weekEndExclusive,
+      ).clamp(0, remainingTotalMins);
+      remainingFreeMins = (remainingTotalMins - remainingBusyMins).clamp(
+        0,
+        remainingTotalMins,
+      );
+      remainingSubLabel =
+          'Kalan toplam: ${_formatHoursMinutes(remainingTotalMins / 60.0)}';
+    }
+
+    return Row(
+      children: [
+        // 1. Kutu: Haftalık Toplam Boş Vakit
+        Expanded(
+          child: Card(
+            elevation: 2,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Colors.teal.withValues(alpha: isDark ? 0.35 : 0.25),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.teal.withValues(alpha: isDark ? 0.16 : 0.08),
+                    Colors.teal.withValues(alpha: isDark ? 0.04 : 0.02),
+                  ],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.event_available_rounded,
+                        size: 16,
+                        color: Colors.teal.shade600,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'Haftalık Boş Vakit',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Colors.teal.shade300
+                                : Colors.teal.shade800,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _formatHoursMinutes(freeWeekMins / 60.0),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.teal.shade900,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Planlı: ${_formatHoursMinutes(busyWeekMins / 60.0)} / 168 sa',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isDark ? Colors.white60 : Colors.grey.shade700,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        // 2. Kutu: Bu Hafta Kalan Süre & Kalan Boş Vakit (Şu anki gün/saat çıkarılarak)
+        Expanded(
+          child: Card(
+            elevation: 2,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Colors.blue.withValues(alpha: isDark ? 0.35 : 0.25),
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.blue.withValues(alpha: isDark ? 0.16 : 0.08),
+                    Colors.indigo.withValues(alpha: isDark ? 0.04 : 0.02),
+                  ],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.hourglass_top_rounded,
+                        size: 16,
+                        color: Colors.blue.shade600,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'Kalan Boş Vakit',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Colors.blue.shade300
+                                : Colors.blue.shade800,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _formatHoursMinutes(remainingFreeMins / 60.0),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.blue.shade900,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    remainingSubLabel,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isDark ? Colors.white60 : Colors.grey.shade700,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _showWeeklyLimitsDialog(
@@ -1464,6 +1743,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             ],
           ),
           const SizedBox(height: 10),
+
+          // Haftalık Boş Vakit + Bu Hafta Kalan Süre Alanı
+          _buildWeeklyFreeTimeRow(weekDays, weekSpans, isDark),
+          const SizedBox(height: 12),
 
           // Haftalık Ödevler & Saat Limitleri Kartı
           _buildWeeklyLimitsCard(
