@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/app_state.dart';
 import '../models/day_note.dart';
 import '../models/project.dart';
@@ -108,6 +109,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
   final Map<String, TextEditingController> _quickPrimaryCtrls = {};
   final Map<String, TextEditingController> _quickMinuteCtrls = {};
   final Set<String> _dirtyQuickProjectIds = {};
+  bool _isProjectsCompactMode = true;
 
   void _onEmojiChanged() {
     final text = _emojiController.text.trim();
@@ -225,6 +227,26 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     _emoji = _existingNote?.emoji;
     _emojiController = TextEditingController(text: _emoji ?? '');
     _emojiController.addListener(_onEmojiChanged);
+    _loadProjectsViewMode();
+  }
+
+  Future<void> _loadProjectsViewMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool('day_note_projects_compact_mode');
+      if (saved != null && mounted) {
+        setState(() => _isProjectsCompactMode = saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setProjectsViewMode(bool compact) async {
+    if (_isProjectsCompactMode == compact) return;
+    setState(() => _isProjectsCompactMode = compact);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('day_note_projects_compact_mode', compact);
+    } catch (_) {}
   }
 
   @override
@@ -1710,11 +1732,11 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
 
   Widget _buildQuickPasButton(Project project, bool isSkipped, bool isDark) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       onTap: () => _toggleQuickSkip(project),
       child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
+        height: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 7),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isSkipped
@@ -1722,48 +1744,37 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
               : (isDark
                     ? Colors.red.withValues(alpha: 0.14)
                     : Colors.red.shade50),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           border: Border.all(
             color: isSkipped ? Colors.red.shade700 : Colors.red.shade300,
-            width: 1,
+            width: 0.9,
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSkipped ? Icons.block : Icons.fast_forward_rounded,
-              size: 13,
-              color: isSkipped ? Colors.white : Colors.red.shade700,
-            ),
-            const SizedBox(width: 3),
-            Text(
-              'Pas',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: isSkipped ? Colors.white : Colors.red.shade700,
-              ),
-            ),
-          ],
+        child: Text(
+          'Pas',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.bold,
+            color: isSkipped ? Colors.white : Colors.red.shade700,
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildQuickSaveIconButton(Project project, bool isDirty) {
+  Widget _buildQuickSaveIconButton(Project project, bool isDirty, {double size = 24}) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       onTap: () => _saveQuickPrimaryValue(project),
       child: Container(
-        height: 30,
-        width: 30,
+        height: size,
+        width: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isDirty
               ? Colors.green.shade600
               : Colors.purple.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           border: Border.all(
             color: isDirty
                 ? Colors.green.shade700
@@ -1772,7 +1783,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
         ),
         child: Icon(
           Icons.check,
-          size: 16,
+          size: size * 0.6,
           color: isDirty ? Colors.white : Colors.purple.shade700,
         ),
       ),
@@ -1784,269 +1795,233 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     ProjectEvaluation? eval,
     bool isDark,
     bool isMobile,
-    VoidCallback onOpenDetailPopup,
-  ) {
+    VoidCallback onOpenDetailPopup, {
+    required bool compact,
+  }) {
     final primaryType = _getPrimaryInputType(project);
     final bool isSkipped = eval?.isSkipped ?? false;
     final bool isDirty = _dirtyQuickProjectIds.contains(project.id);
+    final double h = compact ? 24.0 : 28.0;
 
-    // Kontrol adımları olan projelerde hızlı kutu yok: sadece pop-up'a tıklamak gerekir + Pas butonu
-    if (primaryType == 'STEPS') {
-      return Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: onOpenDetailPopup,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    _buildFeatureBadge('${project.checkSteps.length} Kontrol Adımı', isDark),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'İşaretlemek için dokun',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontStyle: FontStyle.italic,
-                          color: isDark ? Colors.white54 : Colors.grey.shade600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          _buildQuickPasButton(project, isSkipped, isDark),
-        ],
-      );
-    }
-
-    if (primaryType == 'NONE') {
-      return Row(
-        children: [
-          if (project.trackNote) _buildFeatureBadge('Proje Notu', isDark),
-          const Spacer(),
-          _buildQuickPasButton(project, isSkipped, isDark),
-        ],
-      );
+    // Kontrol adımları olan projelerde hızlı kutu yok: sadece tıklayıp pop-up açılır
+    if (primaryType == 'STEPS' || primaryType == 'NONE') {
+      return const SizedBox.shrink();
     }
 
     final primaryCtrl = _getOrCreatePrimaryCtrl(project, primaryType, eval);
 
     if (primaryType == 'PERCENTAGE') {
-      final double? currentPct =
-          (!isSkipped && eval != null)
-              ? (eval.performancePercent ?? (eval.score > 0 ? eval.score : null))
-              : null;
+      final double? currentPct = (!isSkipped && eval != null)
+          ? (eval.performancePercent ?? (eval.score > 0 ? eval.score : null))
+          : null;
 
-      return Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 72,
-            height: 30,
-            child: TextField(
-              controller: primaryCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: false),
-              textInputAction: TextInputAction.done,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-              onChanged: (_) {
-                setState(() => _dirtyQuickProjectIds.add(project.id));
-              },
-              onSubmitted: (_) => _saveQuickPrimaryValue(project),
-              decoration: InputDecoration(
-                hintText: '0-100',
-                hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
-                suffixText: '%',
-                suffixStyle: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.purple.shade600,
-                ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
-                filled: true,
-                fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: isDark ? Colors.white24 : Colors.grey.shade300,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: isDirty
-                        ? Colors.green.shade400
-                        : (isDark ? Colors.white24 : Colors.grey.shade300),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Colors.purple, width: 1.4),
-                ),
-              ),
-            ),
-          ),
-          _buildQuickSaveIconButton(project, isDirty),
-          for (final quickVal in const [50.0, 100.0])
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () =>
-                  _saveQuickPrimaryValue(project, explicitPercent: quickVal),
-              child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: currentPct != null &&
-                          (currentPct - quickVal).abs() < 0.5
-                      ? Colors.green.shade600
-                      : (isDark ? Colors.white10 : Colors.grey.shade200),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '%${quickVal.toInt()}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final quickVal in const [0.0, 25.0, 50.0, 75.0, 100.0]) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () =>
+                    _saveQuickPrimaryValue(project, explicitPercent: quickVal),
+                child: Container(
+                  height: h,
+                  constraints: BoxConstraints(minWidth: compact ? 30 : 34),
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
                     color: currentPct != null &&
                             (currentPct - quickVal).abs() < 0.5
-                        ? Colors.white
-                        : (isDark ? Colors.white70 : Colors.black87),
+                        ? (quickVal == 0
+                              ? Colors.orange.shade600
+                              : Colors.green.shade600)
+                        : (isDark ? Colors.white10 : Colors.grey.shade200),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${quickVal.toInt()}',
+                    style: TextStyle(
+                      fontSize: compact ? 10.5 : 11,
+                      fontWeight: FontWeight.bold,
+                      color: currentPct != null &&
+                              (currentPct - quickVal).abs() < 0.5
+                          ? Colors.white
+                          : (isDark ? Colors.white70 : Colors.black87),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+            SizedBox(
+              width: compact ? 48 : 56,
+              height: h,
+              child: TextField(
+                controller: primaryCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: false,
+                ),
+                textInputAction: TextInputAction.done,
+                style: TextStyle(
+                  fontSize: compact ? 11 : 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+                onChanged: (_) {
+                  setState(() => _dirtyQuickProjectIds.add(project.id));
+                },
+                onSubmitted: (_) => _saveQuickPrimaryValue(project),
+                decoration: InputDecoration(
+                  hintText: '%',
+                  hintStyle: const TextStyle(fontSize: 10.5, color: Colors.grey),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(
+                      color: isDirty
+                          ? Colors.green.shade400
+                          : (isDark ? Colors.white24 : Colors.grey.shade300),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: const BorderSide(
+                      color: Colors.purple,
+                      width: 1.2,
+                    ),
                   ),
                 ),
               ),
             ),
-          _buildQuickPasButton(project, isSkipped, isDark),
-        ],
+            const SizedBox(width: 4),
+            _buildQuickSaveIconButton(project, isDirty, size: h),
+          ],
+        ),
       );
     }
 
     if (primaryType == 'DURATION') {
       final minCtrl = _getOrCreateMinuteCtrl(project, eval);
-      return Wrap(
-        spacing: 5,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 58,
-            height: 30,
-            child: TextField(
-              controller: primaryCtrl,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-              onChanged: (_) {
-                setState(() => _dirtyQuickProjectIds.add(project.id));
-              },
-              onSubmitted: (_) => _saveQuickPrimaryValue(project),
-              decoration: InputDecoration(
-                hintText: '0',
-                hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
-                suffixText: 'sa',
-                suffixStyle: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blue.shade600,
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: compact ? 52 : 58,
+              height: h,
+              child: TextField(
+                controller: primaryCtrl,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                style: TextStyle(
+                  fontSize: compact ? 11 : 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : Colors.black87,
                 ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 6,
-                ),
-                filled: true,
-                fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: isDirty
-                        ? Colors.green.shade400
-                        : (isDark ? Colors.white24 : Colors.grey.shade300),
+                onChanged: (_) {
+                  setState(() => _dirtyQuickProjectIds.add(project.id));
+                },
+                onSubmitted: (_) => _saveQuickPrimaryValue(project),
+                decoration: InputDecoration(
+                  hintText: '0',
+                  hintStyle: const TextStyle(fontSize: 10.5, color: Colors.grey),
+                  suffixText: 'sa',
+                  suffixStyle: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blue.shade600,
                   ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Colors.blue, width: 1.4),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(
+                      color: isDirty
+                          ? Colors.green.shade400
+                          : (isDark ? Colors.white24 : Colors.grey.shade300),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: const BorderSide(color: Colors.blue, width: 1.2),
+                  ),
                 ),
               ),
             ),
-          ),
-          SizedBox(
-            width: 60,
-            height: 30,
-            child: TextField(
-              controller: minCtrl,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-              onChanged: (_) {
-                setState(() => _dirtyQuickProjectIds.add(project.id));
-              },
-              onSubmitted: (_) => _saveQuickPrimaryValue(project),
-              decoration: InputDecoration(
-                hintText: '0',
-                hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
-                suffixText: 'dk',
-                suffixStyle: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blue.shade600,
+            const SizedBox(width: 5),
+            SizedBox(
+              width: compact ? 54 : 60,
+              height: h,
+              child: TextField(
+                controller: minCtrl,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                style: TextStyle(
+                  fontSize: compact ? 11 : 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : Colors.black87,
                 ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 6,
-                ),
-                filled: true,
-                fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: isDirty
-                        ? Colors.green.shade400
-                        : (isDark ? Colors.white24 : Colors.grey.shade300),
+                onChanged: (_) {
+                  setState(() => _dirtyQuickProjectIds.add(project.id));
+                },
+                onSubmitted: (_) => _saveQuickPrimaryValue(project),
+                decoration: InputDecoration(
+                  hintText: '0',
+                  hintStyle: const TextStyle(fontSize: 10.5, color: Colors.grey),
+                  suffixText: 'dk',
+                  suffixStyle: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blue.shade600,
                   ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Colors.blue, width: 1.4),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(
+                      color: isDirty
+                          ? Colors.green.shade400
+                          : (isDark ? Colors.white24 : Colors.grey.shade300),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: const BorderSide(color: Colors.blue, width: 1.2),
+                  ),
                 ),
               ),
             ),
-          ),
-          _buildQuickSaveIconButton(project, isDirty),
-          _buildQuickPasButton(project, isSkipped, isDark),
-        ],
+            const SizedBox(width: 5),
+            _buildQuickSaveIconButton(project, isDirty, size: h),
+          ],
+        ),
       );
     }
 
@@ -2054,20 +2029,18 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     final targetStr = project.targetValue % 1 == 0
         ? project.targetValue.toStringAsFixed(0)
         : project.targetValue.toStringAsFixed(1);
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          width: 88,
-          height: 30,
+          width: compact ? 76 : 88,
+          height: h,
           child: TextField(
             controller: primaryCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: compact ? 11 : 12,
               fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : Colors.black87,
             ),
@@ -2077,19 +2050,19 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
             onSubmitted: (_) => _saveQuickPrimaryValue(project),
             decoration: InputDecoration(
               hintText: 'Hedef: $targetStr',
-              hintStyle: const TextStyle(fontSize: 10.5, color: Colors.grey),
+              hintStyle: const TextStyle(fontSize: 10, color: Colors.grey),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 6,
+                horizontal: 6,
+                vertical: 4,
               ),
               filled: true,
               fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(6),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(6),
                 borderSide: BorderSide(
                   color: isDirty
                       ? Colors.green.shade400
@@ -2097,14 +2070,14 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                 ),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: Colors.purple, width: 1.4),
+                borderRadius: BorderRadius.circular(6),
+                borderSide: const BorderSide(color: Colors.purple, width: 1.2),
               ),
             ),
           ),
         ),
-        _buildQuickSaveIconButton(project, isDirty),
-        _buildQuickPasButton(project, isSkipped, isDark),
+        const SizedBox(width: 5),
+        _buildQuickSaveIconButton(project, isDirty, size: h),
       ],
     );
   }
@@ -2121,34 +2094,95 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
           children: [
             const Icon(
               Icons.rocket_launch,
-              size: 18,
+              size: 17,
               color: Colors.purple,
             ),
-            const SizedBox(width: 8),
-            Text(
-              'Günün Projeleri',
-              style: TextStyle(
-                fontSize: isMobile ? 13 : 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.purple.shade700,
+            const SizedBox(width: 6),
+            Expanded(
+              child: Row(
+                children: [
+                  Text(
+                    'Günün Projeleri',
+                    style: TextStyle(
+                      fontSize: isMobile ? 13 : 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.purple.shade700,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '(${activeProjects.length})',
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
               ),
             ),
-            const Spacer(),
-            Text(
-              '${activeProjects.length} Proje',
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            // 1- Kompakt | 2- Detaylı Ayarı
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white10 : Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: () => _setProjectsViewMode(true),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isProjectsCompactMode
+                            ? Colors.purple
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Kompakt',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: _isProjectsCompactMode
+                              ? Colors.white
+                              : (isDark ? Colors.white70 : Colors.black54),
+                        ),
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => _setProjectsViewMode(false),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: !_isProjectsCompactMode
+                            ? Colors.purple
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Detaylı',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: !_isProjectsCompactMode
+                              ? Colors.white
+                              : (isDark ? Colors.white70 : Colors.black54),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Hızlıca değer girin veya Pas geçin; detaylı not/adımlar için proje başlığına dokunun:',
-          style: TextStyle(
-            fontSize: 11,
-            color: isDark ? Colors.white54 : Colors.grey.shade600,
-          ),
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
 
         if (activeProjects.isEmpty)
           Container(
@@ -2160,13 +2194,19 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
             child: const Center(
               child: Text(
                 'Kayıtlı aktif proje bulunmuyor.',
-                style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.grey),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: Colors.grey,
+                ),
               ),
             ),
           )
         else
           ...activeProjects.map((project) {
             final ProjectEvaluation? eval = _findEvalForProject(project);
+            final primaryType = _getPrimaryInputType(project);
+            final bool isSkipped = eval?.isSkipped ?? false;
 
             final hasEval = eval != null &&
                 (eval.isSkipped ||
@@ -2182,11 +2222,11 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
               final h = eval.durationHours.toInt();
               final m = ((eval.durationHours - h) * 60).round();
               if (h > 0 && m > 0) {
-                durationStr = '$h sa $m dk';
+                durationStr = '${h}s ${m}d';
               } else if (h > 0) {
-                durationStr = '$h saat';
+                durationStr = '$h sa';
               } else {
-                durationStr = '$m dakika';
+                durationStr = '$m dk';
               }
             }
 
@@ -2203,6 +2243,179 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
               );
             }
 
+            final bool hasNote =
+                eval != null &&
+                !eval.isSkipped &&
+                eval.note != null &&
+                eval.note!.trim().isNotEmpty;
+
+            // Puan / Değer göstergesi metni ve rengi
+            String badgeLabel;
+            Color badgeBg;
+            Color badgeFg;
+            if (hasEval && !isSkipped) {
+              if (project.checkSteps.isNotEmpty) {
+                final totalSteps = eval.getEffectiveSteps(project.checkSteps).length;
+                final pctPart = eval.performancePercent != null
+                    ? '%${eval.performancePercent!.toStringAsFixed(0)} · '
+                    : '';
+                badgeLabel = '$pctPart${eval.checkedSteps.length}/$totalSteps';
+              } else if (project.evaluationType == 'PERCENTAGE') {
+                badgeLabel = eval.performancePercent != null
+                    ? '%${eval.performancePercent!.toStringAsFixed(0)}'
+                    : (eval.durationHours > 0
+                          ? durationStr
+                          : (eval.score > 0
+                                ? '%${eval.score.toStringAsFixed(0)}'
+                                : 'Kayıt'));
+              } else {
+                badgeLabel = '${eval.score.toStringAsFixed(0)} Puan';
+              }
+              final bool isZeroPct =
+                  eval.performancePercent != null && eval.performancePercent == 0;
+              badgeBg = isZeroPct
+                  ? Colors.orange.withValues(alpha: 0.16)
+                  : Colors.green.withValues(alpha: 0.16);
+              badgeFg = isZeroPct ? Colors.orange.shade800 : Colors.green.shade700;
+            } else {
+              badgeLabel = project.checkSteps.isNotEmpty
+                  ? '${project.checkSteps.length} Adım'
+                  : 'Detay';
+              badgeBg = Colors.purple.withValues(alpha: 0.10);
+              badgeFg = Colors.purple.shade700;
+            }
+
+            final bool showInlineInput =
+                primaryType == 'PERCENTAGE' ||
+                primaryType == 'DURATION' ||
+                primaryType == 'NUMERIC';
+
+            // ── 1. KOMPAKT MOD ──
+            if (_isProjectsCompactMode) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: hasEval
+                      ? (isDark
+                            ? Colors.purple.shade900.withValues(alpha: 0.18)
+                            : Colors.purple.shade50.withValues(alpha: 0.45))
+                      : (isDark
+                            ? const Color(0xFF222222)
+                            : Colors.grey.shade50),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: hasEval
+                        ? (isDark
+                              ? Colors.purple.shade700
+                              : Colors.purple.shade200)
+                        : (isDark ? Colors.white12 : Colors.grey.shade300),
+                    width: hasEval ? 1.0 : 0.7,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 1. Satır: Proje Adı + Puan/Değer Göstergesi + hemen sağında Pas
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: openDetailPopup,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Color(project.colorValue),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      project.title,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: isMobile ? 12.5 : 13,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        // Puan / Değer Göstergesi (tıklayınca pop-up açar)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: openDetailPopup,
+                          child: Container(
+                            height: 22,
+                            padding: const EdgeInsets.symmetric(horizontal: 7),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              badgeLabel,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: badgeFg,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        // Pas butonu hemen göstergenin sağında
+                        _buildQuickPasButton(project, isSkipped, isDark),
+                      ],
+                    ),
+
+                    // 2. Satır: Hızlı 1. Girdi (Yüzde 0-25-50-75-100 / Saat-Dk / Sayısal)
+                    if (showInlineInput) ...[
+                      const SizedBox(height: 5),
+                      _buildQuickInputRow(
+                        project,
+                        eval,
+                        isDark,
+                        isMobile,
+                        openDetailPopup,
+                        compact: true,
+                      ),
+                    ],
+
+                    // Not varsa göster; yoksa hiç yer kaplama
+                    if (hasNote) ...[
+                      const SizedBox(height: 4),
+                      InkWell(
+                        onTap: openDetailPopup,
+                        child: Text(
+                          eval.note!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark ? Colors.white70 : Colors.black54,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }
+
+            // ── 2. DETAYLI MOD ──
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
@@ -2221,154 +2434,152 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                   width: hasEval ? 1.2 : 0.8,
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Üst Kısım: Tıklayınca detaylı pop-up açar
-                  InkWell(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(10),
-                    ),
-                    onTap: openDetailPopup,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        isMobile ? 10.0 : 12.0,
-                        isMobile ? 9.0 : 10.0,
-                        isMobile ? 10.0 : 12.0,
-                        6.0,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Color(project.colorValue),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              project.title,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: isMobile ? 13 : 14,
-                              ),
-                            ),
-                          ),
-                          if (hasEval) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: eval.isSkipped
-                                    ? Colors.red.withValues(alpha: 0.15)
-                                    : (eval.performancePercent != null && eval.performancePercent == 0
-                                        ? Colors.orange.withValues(alpha: 0.15)
-                                        : Colors.green.withValues(alpha: 0.15)),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                eval.isSkipped
-                                    ? 'Pas'
-                                    : (project.evaluationType == 'PERCENTAGE'
-                                        ? (eval.performancePercent != null
-                                            ? '%${eval.performancePercent!.toStringAsFixed(0)}'
-                                            : (eval.durationHours > 0
-                                                ? durationStr
-                                                : (eval.score > 0 ? '%${eval.score.toStringAsFixed(0)}' : 'Kayıt Var')))
-                                        : '${eval.score.toStringAsFixed(0)} Puan'),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: eval.isSkipped
-                                      ? Colors.red
-                                      : (eval.performancePercent != null && eval.performancePercent == 0
-                                          ? Colors.orange.shade800
-                                          : Colors.green.shade700),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.open_in_new_rounded, size: 14, color: Colors.purple),
-                          ] else ...[
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+              child: Padding(
+                padding: EdgeInsets.all(isMobile ? 10.0 : 12.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: openDetailPopup,
+                            child: Row(
                               children: [
-                                Text(
-                                  'Detay',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.purple.shade700,
+                                Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(project.colorValue),
                                   ),
                                 ),
-                                const SizedBox(width: 3),
-                                Icon(Icons.add_circle_outline, size: 14, color: Colors.purple.shade700),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    project.title,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: isMobile ? 13 : 14,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Alt Kısım: 1. Girdi Tipi Hızlı Giriş + Pas Butonu
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      isMobile ? 10.0 : 12.0,
-                      2.0,
-                      isMobile ? 10.0 : 12.0,
-                      isMobile ? 9.0 : 10.0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildQuickInputRow(
-                          project,
-                          eval,
-                          isDark,
-                          isMobile,
-                          openDetailPopup,
+                          ),
                         ),
-                        if (hasEval && !eval.isSkipped) ...[
-                          if (eval.checkedSteps.isNotEmpty ||
-                              (eval.note != null && eval.note!.trim().isNotEmpty))
-                            const SizedBox(height: 6),
-                          if (eval.checkedSteps.isNotEmpty)
-                            InkWell(
-                              onTap: openDetailPopup,
-                              child: Row(
-                                children: [
-                                  Icon(Icons.check_box_outlined, size: 12, color: Colors.grey.shade600),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${eval.checkedSteps.length}/${eval.getEffectiveSteps(project.checkSteps).length} Adım tamamlandı',
-                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                                  ),
-                                ],
+                        const SizedBox(width: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: openDetailPopup,
+                          child: Container(
+                            height: 22,
+                            padding: const EdgeInsets.symmetric(horizontal: 7),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              badgeLabel,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: badgeFg,
                               ),
                             ),
-                          if (eval.note != null && eval.note!.trim().isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            InkWell(
-                              onTap: openDetailPopup,
-                              child: Text(
-                                eval.note!,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: isDark ? Colors.white70 : Colors.black87,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        _buildQuickPasButton(project, isSkipped, isDark),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: openDetailPopup,
+                          child: const Padding(
+                            padding: EdgeInsets.all(3),
+                            child: Icon(
+                              Icons.open_in_new_rounded,
+                              size: 15,
+                              color: Colors.purple,
                             ),
-                          ],
-                        ],
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        if (project.trackDuration)
+                          _buildFeatureBadge('Saat / Dk', isDark),
+                        if (project.trackPercentage)
+                          _buildFeatureBadge('Yüzde', isDark),
+                        if (project.trackNumeric)
+                          _buildFeatureBadge('Sayısal Değer', isDark),
+                        if (project.checkSteps.isNotEmpty)
+                          _buildFeatureBadge('${project.checkSteps.length} Adım', isDark),
+                        if (project.trackNote)
+                          _buildFeatureBadge('Proje Notu', isDark),
+                      ],
+                    ),
+                    if (showInlineInput) ...[
+                      const SizedBox(height: 8),
+                      _buildQuickInputRow(
+                        project,
+                        eval,
+                        isDark,
+                        isMobile,
+                        openDetailPopup,
+                        compact: false,
+                      ),
+                    ],
+                    if (hasEval && !isSkipped) ...[
+                      if (eval.durationHours > 0 || eval.checkedSteps.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            if (eval.durationHours > 0) ...[
+                              Icon(Icons.schedule, size: 12, color: Colors.grey.shade600),
+                              const SizedBox(width: 4),
+                              Text(
+                                durationStr,
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            if (eval.checkedSteps.isNotEmpty) ...[
+                              Icon(Icons.check_box_outlined, size: 12, color: Colors.grey.shade600),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${eval.checkedSteps.length}/${eval.getEffectiveSteps(project.checkSteps).length} Adım',
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                      if (hasNote) ...[
+                        const SizedBox(height: 5),
+                        InkWell(
+                          onTap: openDetailPopup,
+                          child: Text(
+                            eval.note!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
               ),
             );
           }),
