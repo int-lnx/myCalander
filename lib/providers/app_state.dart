@@ -21,6 +21,7 @@ import '../models/topic_plan.dart';
 import '../models/note.dart';
 import '../models/day_note.dart';
 import '../models/weekly_matrix_model.dart';
+import '../models/weekly_hour_limit.dart';
 import '../services/notification_service.dart';
 
 String? _sanitizeRRule(String? rule, DateTime startDate) {
@@ -46,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.23';
+  static const String appVersion = '3.24';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -214,6 +215,9 @@ class AppState extends ChangeNotifier {
   List<WeeklyKeywordRule> _weeklyKeywordRules = [];
   List<WeeklyKeywordRule> get weeklyKeywordRules => _weeklyKeywordRules;
 
+  List<WeeklyHourLimit> _weeklyHourLimits = [];
+  List<WeeklyHourLimit> get weeklyHourLimits => _weeklyHourLimits;
+
   bool _weekly2HideEmptyHours = false;
   bool get weekly2HideEmptyHours => _weekly2HideEmptyHours;
 
@@ -278,6 +282,7 @@ class AppState extends ChangeNotifier {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _filterPresetsSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _idealWeekMatrixSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _idealWeekKeywordsSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _weeklyHourLimitsSubscription;
 
   List<SavedFilterPreset> _savedFilterPresets = [];
   List<SavedFilterPreset> get savedFilterPresets => _savedFilterPresets;
@@ -909,6 +914,30 @@ class AppState extends ChangeNotifier {
         debugPrint('Error in idealWeekKeywords listener: $e');
       }
     });
+
+    _weeklyHourLimitsSubscription = _firestoreService.getWeeklyHourLimitsStream(userId).listen((snapshot) async {
+      try {
+        if (snapshot.exists && snapshot.data() != null) {
+          final data = snapshot.data()!;
+          final remoteList = data['limits'] as List<dynamic>?;
+          if (remoteList != null) {
+            final List<WeeklyHourLimit> parsedLimits = remoteList
+                .map((l) => WeeklyHourLimit.fromJson(Map<String, dynamic>.from(l as Map)))
+                .toList();
+            final oldJson = json.encode(_weeklyHourLimits.map((l) => l.toJson()).toList());
+            final newJson = json.encode(parsedLimits.map((l) => l.toJson()).toList());
+            if (oldJson != newJson) {
+              _weeklyHourLimits = parsedLimits;
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('weekly_hour_limits', newJson);
+              notifyListeners();
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Error in weeklyHourLimits listener: $e');
+      }
+    });
   }
 
   void _cancelFirestoreListeners() {
@@ -925,6 +954,7 @@ class AppState extends ChangeNotifier {
     _filterPresetsSubscription?.cancel();
     _idealWeekMatrixSubscription?.cancel();
     _idealWeekKeywordsSubscription?.cancel();
+    _weeklyHourLimitsSubscription?.cancel();
   }
 
   Future<void> _loadData() async {
@@ -1230,6 +1260,18 @@ class AppState extends ChangeNotifier {
             .toList();
       } catch (e) {
         debugPrint('Error loading ideal_week_keywords: $e');
+      }
+    }
+
+    final limitsJsonStr = prefs.getString('weekly_hour_limits');
+    if (limitsJsonStr != null && limitsJsonStr.isNotEmpty) {
+      try {
+        final List<dynamic> decodedList = json.decode(limitsJsonStr);
+        _weeklyHourLimits = decodedList
+            .map((l) => WeeklyHourLimit.fromJson(Map<String, dynamic>.from(l as Map)))
+            .toList();
+      } catch (e) {
+        debugPrint('Error loading weekly_hour_limits: $e');
       }
     }
 
@@ -3869,6 +3911,48 @@ class AppState extends ChangeNotifier {
         debugPrint('Sync ideal_week_keywords error: $e');
       }
 
+      // Sync Weekly Hour Limits (Haftalık Ödevler / Limitler)
+      try {
+        final remoteLimitsDoc = await _firestoreService.getWeeklyHourLimits(userId);
+        if (remoteLimitsDoc != null && remoteLimitsDoc['limits'] is List) {
+          final remoteList = remoteLimitsDoc['limits'] as List<dynamic>;
+          final List<WeeklyHourLimit> remoteLimits = remoteList
+              .map((l) => WeeklyHourLimit.fromJson(Map<String, dynamic>.from(l as Map)))
+              .toList();
+          if (remoteLimits.isNotEmpty && _weeklyHourLimits.isEmpty) {
+            _weeklyHourLimits = remoteLimits;
+            await _saveWeeklyHourLimitsLocal();
+          } else if (_weeklyHourLimits.isNotEmpty && remoteLimits.isEmpty) {
+            await _firestoreService.saveWeeklyHourLimits(
+              userId,
+              _weeklyHourLimits.map((l) => l.toJson()).toList(),
+            );
+          } else if (_weeklyHourLimits.isNotEmpty && remoteLimits.isNotEmpty) {
+            bool changed = false;
+            for (final rl in remoteLimits) {
+              if (!_weeklyHourLimits.any((ll) => ll.id == rl.id)) {
+                _weeklyHourLimits.add(rl);
+                changed = true;
+              }
+            }
+            if (changed) {
+              await _saveWeeklyHourLimitsLocal();
+            }
+            await _firestoreService.saveWeeklyHourLimits(
+              userId,
+              _weeklyHourLimits.map((l) => l.toJson()).toList(),
+            );
+          }
+        } else if (_weeklyHourLimits.isNotEmpty) {
+          await _firestoreService.saveWeeklyHourLimits(
+            userId,
+            _weeklyHourLimits.map((l) => l.toJson()).toList(),
+          );
+        }
+      } catch (e) {
+        debugPrint('Sync weekly_hour_limits error: $e');
+      }
+
       _cleanDuplicateTasks();
       _syncTaskTagsAndSubTags();
       _cleanDuplicateEvents();
@@ -4762,6 +4846,35 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     _saveIdealWeekKeywordsLocal();
     _syncIdealWeekKeywordsRemote();
+  }
+
+  // --- HAFTALIK ÖDEVLER / SAAT LİMİTLERİ METOTLARI ---
+  Future<void> _saveWeeklyHourLimitsLocal() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'weekly_hour_limits',
+      json.encode(_weeklyHourLimits.map((l) => l.toJson()).toList()),
+    );
+  }
+
+  Future<void> _syncWeeklyHourLimitsRemote() async {
+    if (_autoSync && _user != null) {
+      try {
+        await _firestoreService.saveWeeklyHourLimits(
+          _user!.uid,
+          _weeklyHourLimits.map((l) => l.toJson()).toList(),
+        );
+      } catch (e) {
+        debugPrint('Firestore save weekly_hour_limits error: $e');
+      }
+    }
+  }
+
+  void setWeeklyHourLimits(List<WeeklyHourLimit> limits) {
+    _weeklyHourLimits = List<WeeklyHourLimit>.from(limits);
+    notifyListeners();
+    _saveWeeklyHourLimitsLocal();
+    _syncWeeklyHourLimitsRemote();
   }
 
   WeeklyKeywordRule? findWeeklyKeywordRule(String keyword) {

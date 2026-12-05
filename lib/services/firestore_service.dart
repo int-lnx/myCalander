@@ -582,6 +582,43 @@ class FirestoreService {
         .doc('ideal_week_keywords')
         .snapshots();
   }
+
+  // --- WEEKLY HOUR LIMITS (HAFTALIK ÖDEV / SAAT LİMİTLERİ) ---
+  Future<void> saveWeeklyHourLimits(
+    String userId,
+    List<Map<String, dynamic>> limitsJson,
+  ) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('settings')
+        .doc('weekly_hour_limits')
+        .set({
+          'limits': limitsJson,
+          'updatedAt': DateTime.now().toIso8601String(),
+        });
+  }
+
+  Future<Map<String, dynamic>?> getWeeklyHourLimits(String userId) async {
+    final doc = await _db
+        .collection('users')
+        .doc(userId)
+        .collection('settings')
+        .doc('weekly_hour_limits')
+        .get();
+    return doc.data();
+  }
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> getWeeklyHourLimitsStream(
+    String userId,
+  ) {
+    return _db
+        .collection('users')
+        .doc(userId)
+        .collection('settings')
+        .doc('weekly_hour_limits')
+        .snapshots();
+  }
 }
 
 
