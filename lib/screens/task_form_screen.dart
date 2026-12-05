@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
+import '../dialogs/keyword_rule_dialog.dart';
+import '../models/weekly_matrix_model.dart';
 import '../models/task_item.dart';
 import '../utils/id_generator.dart';
 import '../models/project.dart';
@@ -1114,15 +1116,16 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                             if (widget.existingTask != null) return;
                             final rule = appState.matchWeeklyKeywordRule(val);
                             if (rule == null) {
-                              if (_lastAppliedKeywordRuleId != null) {
-                                setState(() {
-                                  _lastAppliedKeywordRuleId = null;
-                                  _appliedKeywordLabel = null;
-                                });
-                              }
+                              setState(() {
+                                _lastAppliedKeywordRuleId = null;
+                                _appliedKeywordLabel = null;
+                              });
                               return;
                             }
-                            if (_lastAppliedKeywordRuleId == rule.id) return;
+                            if (_lastAppliedKeywordRuleId == rule.id) {
+                              setState(() {});
+                              return;
+                            }
                             setState(() {
                               _lastAppliedKeywordRuleId = rule.id;
                               _appliedKeywordLabel = rule.keyword;
@@ -1220,6 +1223,70 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                               ? 'Başlık zorunludur'
                               : null,
                         ),
+                        if (widget.existingTask == null &&
+                            appState.weeklyKeywordRules.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          SmartKeywordSuggestionBar(
+                            appState: appState,
+                            query: _titleController.text,
+                            selectedRuleId: _lastAppliedKeywordRuleId,
+                            padding: EdgeInsets.zero,
+                            onSelectRule: (WeeklyKeywordRule rule) {
+                              setState(() {
+                                _titleController.value = TextEditingValue(
+                                  text: rule.keyword,
+                                  selection: TextSelection.collapsed(
+                                    offset: rule.keyword.length,
+                                  ),
+                                );
+                                _lastAppliedKeywordRuleId = rule.id;
+                                _appliedKeywordLabel = rule.keyword;
+                                _colorValue = appState.resolveKeywordRuleColor(
+                                  rule,
+                                );
+                                if (rule.linkedTag != null &&
+                                    rule.linkedTag!.isNotEmpty &&
+                                    appState.taskTags.contains(
+                                      rule.linkedTag!,
+                                    )) {
+                                  _tag = rule.linkedTag!;
+                                  _tagController.text = _tag;
+                                  final subs =
+                                      appState.taskSubTags[_tag] ?? const [];
+                                  if (rule.linkedSubTag != null &&
+                                      subs.contains(rule.linkedSubTag!)) {
+                                    _subTag = rule.linkedSubTag;
+                                  } else {
+                                    _subTag = null;
+                                  }
+                                } else if (rule.linkedProjectId != null &&
+                                    rule.linkedProjectId!.isNotEmpty) {
+                                  final proj = appState.projects
+                                      .where((p) => p.id == rule.linkedProjectId)
+                                      .firstOrNull;
+                                  if (proj != null &&
+                                      appState.taskTags.contains(proj.tag)) {
+                                    _tag = proj.tag;
+                                    _tagController.text = _tag;
+                                    _subTag = null;
+                                  }
+                                }
+                                if (rule.linkedProjectId != null &&
+                                    rule.linkedProjectId!.isNotEmpty &&
+                                    appState.projects.any(
+                                      (p) => p.id == rule.linkedProjectId,
+                                    )) {
+                                  _projectId = rule.linkedProjectId;
+                                }
+                                if (rule.notificationMinutesBefore != null) {
+                                  _notificationOffsets = [
+                                    rule.notificationMinutesBefore!,
+                                  ];
+                                }
+                              });
+                            },
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         TextFormField(
                           controller: _detailsController,

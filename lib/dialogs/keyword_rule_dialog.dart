@@ -1,7 +1,600 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/weekly_matrix_model.dart';
 import '../providers/app_state.dart';
 import '../utils/id_generator.dart';
+import 'record_manager_dialog.dart';
+
+/// Akıllı Kelimeler pop-up yönetim penceresi.
+/// Sol menüde yer kaplamadan tüm kuralları arama, ekleme, düzenleme ve silme imkânı verir.
+Future<void> showSmartKeywordsManagerDialog(BuildContext context) async {
+  final searchCtrl = TextEditingController();
+  String searchQuery = '';
+
+  await showDialog(
+    context: context,
+    builder: (dialogCtx) {
+      return StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          return Consumer<AppState>(
+            builder: (ctx, appState, _) {
+              final isDark = appState.isDarkMode;
+              final q = searchQuery.trim().toLowerCase();
+              final rules = appState.weeklyKeywordRules.where((r) {
+                if (q.isEmpty) return true;
+                if (r.keyword.toLowerCase().contains(q)) return true;
+                if ((r.linkedTag ?? '').toLowerCase().contains(q)) return true;
+                if ((r.linkedSubTag ?? '').toLowerCase().contains(q)) {
+                  return true;
+                }
+                if (r.linkedProjectId != null) {
+                  final proj = appState.projects
+                      .where((p) => p.id == r.linkedProjectId)
+                      .firstOrNull;
+                  if (proj != null && proj.title.toLowerCase().contains(q)) {
+                    return true;
+                  }
+                }
+                return false;
+              }).toList();
+
+              return Dialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 480,
+                    maxHeight: 620,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Başlık Barı
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: Colors.purple.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.auto_awesome,
+                                color: Colors.purple,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text(
+                                        'Akıllı Kelimeler',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 1.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.purple.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${appState.weeklyKeywordRules.length}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.purple,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    'Yeni kayıtlarda otomatik kategori, proje & bildirim uygular',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.black54,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.purple,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              onPressed: () {
+                                showWeeklyKeywordRuleDialog(ctx, appState);
+                              },
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text(
+                                'Ekle',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 20),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              onPressed: () => Navigator.pop(dialogCtx),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Arama Kutusu
+                      if (appState.weeklyKeywordRules.length > 3)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                          child: SizedBox(
+                            height: 36,
+                            child: TextField(
+                              controller: searchCtrl,
+                              style: const TextStyle(fontSize: 13),
+                              onChanged: (v) =>
+                                  setDialogState(() => searchQuery = v),
+                              decoration: InputDecoration(
+                                hintText: 'Kelime, kategori veya proje ara...',
+                                hintStyle: const TextStyle(fontSize: 12),
+                                prefixIcon: const Icon(Icons.search, size: 17),
+                                suffixIcon: searchQuery.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(Icons.clear, size: 15),
+                                        onPressed: () {
+                                          searchCtrl.clear();
+                                          setDialogState(
+                                            () => searchQuery = '',
+                                          );
+                                        },
+                                      )
+                                    : null,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                  horizontal: 10,
+                                ),
+                                filled: true,
+                                fillColor: isDark
+                                    ? Colors.white.withValues(alpha: 0.06)
+                                    : Colors.grey.shade100,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      const Divider(height: 1),
+
+                      // Kural Listesi
+                      Flexible(
+                        child: rules.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome_outlined,
+                                      size: 36,
+                                      color: Colors.purple.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      appState.weeklyKeywordRules.isEmpty
+                                          ? 'Henüz akıllı kelime kuralı tanımlanmadı.\nÖrneğin "Canik" kelimesini İş kategorisi ve projesine bağlamak için "Ekle" butonuna basın.'
+                                          : 'Aramanızla eşleşen kural bulunamadı.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: isDark
+                                            ? Colors.white60
+                                            : Colors.black54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.all(12),
+                                itemCount: rules.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 6),
+                                itemBuilder: (context, idx) {
+                                  final rule = rules[idx];
+                                  final colVal = appState
+                                      .resolveKeywordRuleColor(rule);
+                                  final baseCol = Color(colVal);
+
+                                  final List<String> linkParts = [];
+                                  if (rule.linkedTag != null &&
+                                      rule.linkedTag!.isNotEmpty) {
+                                    final sub =
+                                        (rule.linkedSubTag != null &&
+                                            rule.linkedSubTag!.isNotEmpty)
+                                        ? ' / ${rule.linkedSubTag}'
+                                        : '';
+                                    linkParts.add(
+                                      'Kategori: ${rule.linkedTag}$sub',
+                                    );
+                                  }
+                                  if (rule.linkedProjectId != null &&
+                                      rule.linkedProjectId!.isNotEmpty) {
+                                    final proj = appState.projects
+                                        .where(
+                                          (p) => p.id == rule.linkedProjectId,
+                                        )
+                                        .firstOrNull;
+                                    if (proj != null) {
+                                      linkParts.add('Proje: ${proj.title}');
+                                    }
+                                  }
+                                  final String? linkSubtitle =
+                                      linkParts.isNotEmpty
+                                      ? linkParts.join(' • ')
+                                      : null;
+
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () {
+                                      showWeeklyKeywordRuleDialog(
+                                        ctx,
+                                        appState,
+                                        existingRule: rule,
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 9,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: baseCol.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: baseCol.withValues(alpha: 0.7),
+                                          width: 1.2,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 12,
+                                            height: 12,
+                                            decoration: BoxDecoration(
+                                              color: baseCol,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  rule.keyword,
+                                                  style: const TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                if (linkSubtitle != null)
+                                                  Text(
+                                                    linkSubtitle,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: isDark
+                                                          ? Colors.white70
+                                                          : Colors.black54,
+                                                    ),
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                if (rule.notificationLabel !=
+                                                    null)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 2,
+                                                        ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons
+                                                              .notifications_active,
+                                                          size: 11,
+                                                          color: Colors
+                                                              .blue
+                                                              .shade400,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 3,
+                                                        ),
+                                                        Text(
+                                                          rule.notificationLabel!,
+                                                          style: TextStyle(
+                                                            fontSize: 10,
+                                                            color: isDark
+                                                                ? Colors
+                                                                      .blue
+                                                                      .shade300
+                                                                : Colors
+                                                                      .blue
+                                                                      .shade700,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.tune,
+                                              size: 17,
+                                              color: Colors.blue,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 30,
+                                              minHeight: 30,
+                                            ),
+                                            tooltip:
+                                                'Toplu Yönet (Düzelt / Tekrarla / Sil)',
+                                            onPressed: () {
+                                              Navigator.pop(dialogCtx);
+                                              RecordManagerDialog.show(
+                                                context,
+                                                initialKeyword: rule.keyword,
+                                              );
+                                            },
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 17,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 30,
+                                              minHeight: 30,
+                                            ),
+                                            tooltip: 'Düzenle',
+                                            onPressed: () {
+                                              showWeeklyKeywordRuleDialog(
+                                                ctx,
+                                                appState,
+                                                existingRule: rule,
+                                              );
+                                            },
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                              size: 17,
+                                              color: Colors.redAccent,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(
+                                              minWidth: 30,
+                                              minHeight: 30,
+                                            ),
+                                            tooltip: 'Sil',
+                                            onPressed: () {
+                                              appState.deleteWeeklyKeywordRule(
+                                                rule.id,
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+  searchCtrl.dispose();
+}
+
+/// Log girişi sırasında tanımlı Akıllı Kelimeleri öneren yatay şerit.
+/// Yazdıkça filtreler; tek dokunuşla başlığı doldurup kuralı uygular.
+class SmartKeywordSuggestionBar extends StatelessWidget {
+  final AppState appState;
+  final String query;
+  final String? selectedRuleId;
+  final ValueChanged<WeeklyKeywordRule> onSelectRule;
+  final EdgeInsetsGeometry padding;
+
+  const SmartKeywordSuggestionBar({
+    super.key,
+    required this.appState,
+    required this.query,
+    required this.onSelectRule,
+    this.selectedRuleId,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12),
+  });
+
+  static List<WeeklyKeywordRule> filterRules(AppState appState, String query) {
+    final all = appState.weeklyKeywordRules;
+    if (all.isEmpty) return const [];
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return all;
+
+    final List<WeeklyKeywordRule> startsWith = [];
+    final List<WeeklyKeywordRule> contains = [];
+    for (final rule in all) {
+      final kw = rule.keyword.trim().toLowerCase();
+      if (kw.isEmpty) continue;
+      if (kw.startsWith(q)) {
+        startsWith.add(rule);
+      } else if (kw.contains(q) || q.contains(kw)) {
+        contains.add(rule);
+      }
+    }
+    return [...startsWith, ...contains];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final suggestions = filterRules(appState, query);
+    if (suggestions.isEmpty) return const SizedBox.shrink();
+    final isDark = appState.isDarkMode;
+
+    return Padding(
+      padding: padding,
+      child: SizedBox(
+        height: 28,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: suggestions.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 6),
+          itemBuilder: (context, index) {
+            final rule = suggestions[index];
+            final col = Color(appState.resolveKeywordRuleColor(rule));
+            final bool isSelected = selectedRuleId == rule.id;
+
+            final List<String> metaParts = [];
+            if (rule.linkedTag != null && rule.linkedTag!.isNotEmpty) {
+              metaParts.add(rule.linkedTag!);
+            }
+            if (rule.linkedProjectId != null &&
+                rule.linkedProjectId!.isNotEmpty) {
+              final proj = appState.projects
+                  .where((p) => p.id == rule.linkedProjectId)
+                  .firstOrNull;
+              if (proj != null) metaParts.add(proj.title);
+            }
+            final String tooltipMsg = metaParts.isEmpty
+                ? rule.keyword
+                : '${rule.keyword} (${metaParts.join(' • ')})';
+
+            return Tooltip(
+              message: tooltipMsg,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => onSelectRule(rule),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? col.withValues(alpha: isDark ? 0.38 : 0.24)
+                        : col.withValues(alpha: isDark ? 0.16 : 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isSelected ? col : col.withValues(alpha: 0.45),
+                      width: isSelected ? 1.4 : 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: col,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        rule.keyword,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w600,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      if (rule.linkedTag != null &&
+                          rule.linkedTag!.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          '· ${rule.linkedTag}',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// Yeni oluşturulacak etkinlik/görevler için varsayılan kategori, alt kategori,
 /// proje, renk ve bildirim kurallarını yöneten pencere.

@@ -24,6 +24,7 @@ import 'project_form_screen.dart';
 import 'all_timeline_screen.dart';
 import 'recent_items_screen.dart';
 import 'daily_notes_screen.dart';
+import '../dialogs/keyword_rule_dialog.dart';
 import 'plan_screen.dart' show PlanScreen;
 import 'custom_recurrence_dialog.dart';
 import '../utils/rrule_translator.dart';
@@ -3409,7 +3410,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       body: LayoutBuilder(
         builder: (context, constraints) {
           double activeIntervalHeight = _timeIntervalHeight;
-          final double draftBottomReserved = _isDraftActive ? 182.0 : 0.0;
+          final double draftBottomReserved = _isDraftActive
+              ? (appState.weeklyKeywordRules.isNotEmpty ? 212.0 : 182.0)
+              : 0.0;
           if (appState.fitToScreen) {
             final double totalHours = endHour - startHour;
             final double headerEst =
@@ -7251,7 +7254,11 @@ class _CalendarScreenState extends State<CalendarScreen>
               : '${durMinutes ~/ 60} sa ${durMinutes % 60} dk')
         : '$durMinutes dk';
 
-    final double minHeight = 172.0;
+    final bool hasKeywordSuggestions = SmartKeywordSuggestionBar.filterRules(
+      appState,
+      _draftTitleCtrl.text,
+    ).isNotEmpty;
+    final double minHeight = hasKeywordSuggestions ? 204.0 : 172.0;
     final double maxHeight = math.max(
       260.0,
       math.min(constraints.maxHeight * 0.76, 540.0),
@@ -7678,6 +7685,27 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
             ),
 
+            if (hasKeywordSuggestions) ...[
+              const SizedBox(height: 5),
+              SmartKeywordSuggestionBar(
+                appState: appState,
+                query: _draftTitleCtrl.text,
+                selectedRuleId: _lastAppliedDraftKeywordRuleId,
+                onSelectRule: (rule) {
+                  setState(() {
+                    _draftTitleCtrl.value = TextEditingValue(
+                      text: rule.keyword,
+                      selection: TextSelection.collapsed(
+                        offset: rule.keyword.length,
+                      ),
+                    );
+                    _lastAppliedDraftKeywordRuleId = null;
+                    _applyKeywordRuleToDraft(appState, rule.keyword);
+                  });
+                },
+              ),
+            ],
+
             const SizedBox(height: 6),
 
             // ── 3. SATIR: Tek Satırda Başlangıç - Bitiş Saatleri ve Tarih ──
@@ -7897,6 +7925,31 @@ class _CalendarScreenState extends State<CalendarScreen>
                       onSelected: (val) {
                         setState(() {
                           _draftIsAllDay = val;
+                        });
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    // Aylık Görünümde Göster Seçeneği (Hızlı Erişim)
+                    FilterChip(
+                      avatar: Icon(
+                        Icons.calendar_view_month,
+                        size: 13,
+                        color: _draftShowInMonthView
+                            ? Colors.teal.shade700
+                            : Colors.grey,
+                      ),
+                      label: const Text(
+                        'Aylık',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      selected: _draftShowInMonthView,
+                      selectedColor: Colors.teal.withValues(alpha: 0.16),
+                      checkmarkColor: Colors.teal.shade700,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (val) {
+                        setState(() {
+                          _draftShowInMonthView = val;
                         });
                       },
                     ),
@@ -8313,6 +8366,46 @@ class _CalendarScreenState extends State<CalendarScreen>
                               },
                             ),
                         ],
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      // Aylık Görünümde Göster Seçeneği (Hem Etkinlik Hem Görev)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.teal.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.calendar_view_month,
+                              size: 18,
+                              color: Colors.teal,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Aylık Görünümde Göster',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Switch(
+                              value: _draftShowInMonthView,
+                              activeThumbColor: Colors.teal,
+                              onChanged: (val) {
+                                setState(() => _draftShowInMonthView = val);
+                              },
+                            ),
+                          ],
+                        ),
                       ),
 
                       const SizedBox(height: 10),
