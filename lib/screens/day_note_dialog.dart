@@ -105,6 +105,9 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
   String _emojiSearchQuery = '';
   String _selectedEmojiCategory = 'Tümü';
   final ScrollController _emojiScrollController = ScrollController();
+  final Map<String, TextEditingController> _quickPrimaryCtrls = {};
+  final Map<String, TextEditingController> _quickMinuteCtrls = {};
+  final Set<String> _dirtyQuickProjectIds = {};
 
   void _onEmojiChanged() {
     final text = _emojiController.text.trim();
@@ -234,6 +237,12 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     _newNoteInputFocusNode.dispose();
     _emojiController.dispose();
     _emojiScrollController.dispose();
+    for (final c in _quickPrimaryCtrls.values) {
+      c.dispose();
+    }
+    for (final c in _quickMinuteCtrls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -1274,6 +1283,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
             const SizedBox(width: 8),
             ElevatedButton(
               onPressed: () {
+                _commitAllDirtyQuickProjects();
                 final emojiText = _emojiController.text.trim();
                 final validEntries = _noteItems
                     .where((item) =>
@@ -1436,6 +1446,669 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     );
   }
 
+  /// Projenin hızlı giriş için 1. girdi tipini belirler.
+  /// Kontrol adımları (checkSteps) olan projelerde hızlı kutu gösterilmez ('STEPS').
+  String _getPrimaryInputType(Project project) {
+    if (project.checkSteps.isNotEmpty) return 'STEPS';
+
+    for (final key in project.dataOrder) {
+      if ((key == 'BRUT' || key == 'NET') && project.trackDuration) {
+        return 'DURATION';
+      }
+      if (key == 'PERCENTAGE' && project.trackPercentage) {
+        return 'PERCENTAGE';
+      }
+      if (key == 'NUMERIC' && project.trackNumeric) {
+        return 'NUMERIC';
+      }
+    }
+
+    if (project.trackDuration) return 'DURATION';
+    if (project.trackPercentage) return 'PERCENTAGE';
+    if (project.trackNumeric) return 'NUMERIC';
+    return 'NONE';
+  }
+
+  ProjectEvaluation? _findEvalForProject(Project project) {
+    for (final e in widget.appState.evaluations) {
+      if (e.projectId == project.id &&
+          e.sessionDate.year == _normalizedDate.year &&
+          e.sessionDate.month == _normalizedDate.month &&
+          e.sessionDate.day == _normalizedDate.day) {
+        return e;
+      }
+    }
+    return null;
+  }
+
+  TextEditingController _getOrCreatePrimaryCtrl(
+    Project project,
+    String primaryType,
+    ProjectEvaluation? eval,
+  ) {
+    final existing = _quickPrimaryCtrls[project.id];
+    if (existing != null) return existing;
+    final ctrl = TextEditingController(
+      text: _formatPrimaryValueForCtrl(project, primaryType, eval),
+    );
+    _quickPrimaryCtrls[project.id] = ctrl;
+    return ctrl;
+  }
+
+  TextEditingController _getOrCreateMinuteCtrl(
+    Project project,
+    ProjectEvaluation? eval,
+  ) {
+    final existing = _quickMinuteCtrls[project.id];
+    if (existing != null) return existing;
+    final ctrl = TextEditingController(
+      text: _formatMinuteValueForCtrl(eval),
+    );
+    _quickMinuteCtrls[project.id] = ctrl;
+    return ctrl;
+  }
+
+  String _formatPrimaryValueForCtrl(
+    Project project,
+    String primaryType,
+    ProjectEvaluation? eval,
+  ) {
+    if (eval == null || eval.isSkipped) return '';
+    if (primaryType == 'PERCENTAGE') {
+      final v = eval.performancePercent ?? (eval.score > 0 ? eval.score : null);
+      return v != null ? v.toStringAsFixed(0) : '';
+    }
+    if (primaryType == 'DURATION') {
+      if (eval.durationHours <= 0) return '';
+      final h = eval.durationHours.toInt();
+      return h > 0 ? '$h' : '';
+    }
+    if (primaryType == 'NUMERIC') {
+      if (eval.score <= 0) return '';
+      return eval.score % 1 == 0
+          ? eval.score.toStringAsFixed(0)
+          : eval.score.toStringAsFixed(1);
+    }
+    return '';
+  }
+
+  String _formatMinuteValueForCtrl(ProjectEvaluation? eval) {
+    if (eval == null || eval.isSkipped || eval.durationHours <= 0) return '';
+    final h = eval.durationHours.toInt();
+    final m = ((eval.durationHours - h) * 60).round();
+    return m > 0 ? '$m' : '';
+  }
+
+  void _syncQuickControllersForProject(
+    Project project,
+    ProjectEvaluation? eval,
+  ) {
+    final primaryType = _getPrimaryInputType(project);
+    if (_quickPrimaryCtrls.containsKey(project.id)) {
+      _quickPrimaryCtrls[project.id]!.text = _formatPrimaryValueForCtrl(
+        project,
+        primaryType,
+        eval,
+      );
+    }
+    if (_quickMinuteCtrls.containsKey(project.id)) {
+      _quickMinuteCtrls[project.id]!.text = _formatMinuteValueForCtrl(eval);
+    }
+    _dirtyQuickProjectIds.remove(project.id);
+  }
+
+  void _saveQuickPrimaryValue(Project project, {double? explicitPercent}) {
+    final primaryType = _getPrimaryInputType(project);
+    if (primaryType == 'STEPS' || primaryType == 'NONE') return;
+
+    final existingEval = _findEvalForProject(project);
+    final bool wasSkipped = existingEval?.isSkipped ?? false;
+
+    double score = wasSkipped ? 0.0 : (existingEval?.score ?? 0.0);
+    double? pctVal = wasSkipped ? null : existingEval?.performancePercent;
+    double durationHours =
+        wasSkipped ? 0.0 : (existingEval?.durationHours ?? 0.0);
+
+    if (primaryType == 'PERCENTAGE') {
+      double? parsed;
+      if (explicitPercent != null) {
+        parsed = explicitPercent.clamp(0.0, 100.0);
+      } else {
+        final raw = (_quickPrimaryCtrls[project.id]?.text ?? '').trim();
+        if (raw.isEmpty) return;
+        final val = double.tryParse(raw.replaceAll(',', '.'));
+        if (val == null) return;
+        parsed = val.clamp(0.0, 100.0);
+      }
+      pctVal = parsed;
+      if (!project.trackNumeric) {
+        score = parsed;
+      }
+    } else if (primaryType == 'DURATION') {
+      final rawH = (_quickPrimaryCtrls[project.id]?.text ?? '').trim();
+      final rawM = (_quickMinuteCtrls[project.id]?.text ?? '').trim();
+      if (rawH.isEmpty && rawM.isEmpty) return;
+      final int hrs = int.tryParse(rawH) ?? 0;
+      final int mins = int.tryParse(rawM) ?? 0;
+      final double dur = hrs + (mins / 60.0);
+      if (dur < 0) return;
+      durationHours = dur;
+    } else if (primaryType == 'NUMERIC') {
+      final raw = (_quickPrimaryCtrls[project.id]?.text ?? '').trim();
+      if (raw.isEmpty) return;
+      final val = double.tryParse(raw.replaceAll(',', '.'));
+      if (val == null) return;
+      score = val;
+    }
+
+    final eval = ProjectEvaluation(
+      id: existingEval != null && existingEval.id.isNotEmpty
+          ? existingEval.id
+          : IdGenerator.generate(
+              'degerlendirme_${project.title}',
+              date: _normalizedDate,
+            ),
+      projectId: project.id,
+      sessionDate: _normalizedDate,
+      score: score,
+      isSkipped: false,
+      durationHours: project.trackDuration ? durationHours : 0.0,
+      note: existingEval?.note,
+      stepId: existingEval?.stepId,
+      performancePercent: pctVal,
+      isTimeless: existingEval?.isTimeless ?? false,
+      trackingValues: existingEval?.trackingValues ?? const [],
+      checkedSteps: existingEval?.checkedSteps ?? const [],
+      checkStepsSnapshot: existingEval?.checkStepsSnapshot,
+    );
+
+    widget.appState.addOrUpdateEvaluation(eval);
+    _syncQuickControllersForProject(project, eval);
+    setState(() {});
+  }
+
+  void _toggleQuickSkip(Project project) {
+    final existingEval = _findEvalForProject(project);
+    if (existingEval != null && existingEval.isSkipped) {
+      final bool hasOtherData =
+          (existingEval.note != null && existingEval.note!.trim().isNotEmpty) ||
+          existingEval.durationHours > 0 ||
+          existingEval.performancePercent != null ||
+          existingEval.checkedSteps.isNotEmpty;
+      if (!hasOtherData) {
+        widget.appState.deleteEvaluation(project.id, _normalizedDate);
+        _syncQuickControllersForProject(project, null);
+      } else {
+        final updated = existingEval.copyWith(isSkipped: false, score: 0.0);
+        widget.appState.addOrUpdateEvaluation(updated);
+        _syncQuickControllersForProject(project, updated);
+      }
+      setState(() {});
+      return;
+    }
+
+    // Ardışık pas sayısını hesapla
+    int skipCount = 1;
+    DateTime checkDate = _normalizedDate.subtract(const Duration(days: 1));
+    while (true) {
+      ProjectEvaluation? checkEv;
+      for (final e in widget.appState.evaluations) {
+        if (e.projectId == project.id &&
+            e.sessionDate.year == checkDate.year &&
+            e.sessionDate.month == checkDate.month &&
+            e.sessionDate.day == checkDate.day) {
+          checkEv = e;
+          break;
+        }
+      }
+      if (checkEv != null && checkEv.isSkipped) {
+        skipCount++;
+        checkDate = checkDate.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+
+    final eval = ProjectEvaluation(
+      id: existingEval != null && existingEval.id.isNotEmpty
+          ? existingEval.id
+          : IdGenerator.generate(
+              'degerlendirme_${project.title}',
+              date: _normalizedDate,
+            ),
+      projectId: project.id,
+      sessionDate: _normalizedDate,
+      score: skipCount.toDouble(),
+      isSkipped: true,
+      durationHours: 0.0,
+      note: existingEval?.note,
+      stepId: existingEval?.stepId,
+      performancePercent: null,
+      isTimeless: existingEval?.isTimeless ?? false,
+      trackingValues: existingEval?.trackingValues ?? const [],
+      checkedSteps: const [],
+      checkStepsSnapshot: existingEval?.checkStepsSnapshot,
+    );
+
+    widget.appState.addOrUpdateEvaluation(eval);
+    _syncQuickControllersForProject(project, eval);
+    setState(() {});
+  }
+
+  void _commitAllDirtyQuickProjects() {
+    if (_dirtyQuickProjectIds.isEmpty) return;
+    final dirtyIds = List<String>.from(_dirtyQuickProjectIds);
+    for (final pid in dirtyIds) {
+      final project = widget.appState.projects
+          .where((p) => p.id == pid)
+          .firstOrNull;
+      if (project != null) {
+        _saveQuickPrimaryValue(project);
+      }
+    }
+  }
+
+  Widget _buildQuickPasButton(Project project, bool isSkipped, bool isDark) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _toggleQuickSkip(project),
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isSkipped
+              ? Colors.red.shade600
+              : (isDark
+                    ? Colors.red.withValues(alpha: 0.14)
+                    : Colors.red.shade50),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSkipped ? Colors.red.shade700 : Colors.red.shade300,
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isSkipped ? Icons.block : Icons.fast_forward_rounded,
+              size: 13,
+              color: isSkipped ? Colors.white : Colors.red.shade700,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              'Pas',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: isSkipped ? Colors.white : Colors.red.shade700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickSaveIconButton(Project project, bool isDirty) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _saveQuickPrimaryValue(project),
+      child: Container(
+        height: 30,
+        width: 30,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isDirty
+              ? Colors.green.shade600
+              : Colors.purple.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isDirty
+                ? Colors.green.shade700
+                : Colors.purple.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Icon(
+          Icons.check,
+          size: 16,
+          color: isDirty ? Colors.white : Colors.purple.shade700,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickInputRow(
+    Project project,
+    ProjectEvaluation? eval,
+    bool isDark,
+    bool isMobile,
+    VoidCallback onOpenDetailPopup,
+  ) {
+    final primaryType = _getPrimaryInputType(project);
+    final bool isSkipped = eval?.isSkipped ?? false;
+    final bool isDirty = _dirtyQuickProjectIds.contains(project.id);
+
+    // Kontrol adımları olan projelerde hızlı kutu yok: sadece pop-up'a tıklamak gerekir + Pas butonu
+    if (primaryType == 'STEPS') {
+      return Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: onOpenDetailPopup,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    _buildFeatureBadge('${project.checkSteps.length} Kontrol Adımı', isDark),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'İşaretlemek için dokun',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontStyle: FontStyle.italic,
+                          color: isDark ? Colors.white54 : Colors.grey.shade600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _buildQuickPasButton(project, isSkipped, isDark),
+        ],
+      );
+    }
+
+    if (primaryType == 'NONE') {
+      return Row(
+        children: [
+          if (project.trackNote) _buildFeatureBadge('Proje Notu', isDark),
+          const Spacer(),
+          _buildQuickPasButton(project, isSkipped, isDark),
+        ],
+      );
+    }
+
+    final primaryCtrl = _getOrCreatePrimaryCtrl(project, primaryType, eval);
+
+    if (primaryType == 'PERCENTAGE') {
+      final double? currentPct =
+          (!isSkipped && eval != null)
+              ? (eval.performancePercent ?? (eval.score > 0 ? eval.score : null))
+              : null;
+
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: 72,
+            height: 30,
+            child: TextField(
+              controller: primaryCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: false),
+              textInputAction: TextInputAction.done,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+              onChanged: (_) {
+                setState(() => _dirtyQuickProjectIds.add(project.id));
+              },
+              onSubmitted: (_) => _saveQuickPrimaryValue(project),
+              decoration: InputDecoration(
+                hintText: '0-100',
+                hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
+                suffixText: '%',
+                suffixStyle: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.purple.shade600,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                filled: true,
+                fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(
+                    color: isDark ? Colors.white24 : Colors.grey.shade300,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(
+                    color: isDirty
+                        ? Colors.green.shade400
+                        : (isDark ? Colors.white24 : Colors.grey.shade300),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.purple, width: 1.4),
+                ),
+              ),
+            ),
+          ),
+          _buildQuickSaveIconButton(project, isDirty),
+          for (final quickVal in const [50.0, 100.0])
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () =>
+                  _saveQuickPrimaryValue(project, explicitPercent: quickVal),
+              child: Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: currentPct != null &&
+                          (currentPct - quickVal).abs() < 0.5
+                      ? Colors.green.shade600
+                      : (isDark ? Colors.white10 : Colors.grey.shade200),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '%${quickVal.toInt()}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: currentPct != null &&
+                            (currentPct - quickVal).abs() < 0.5
+                        ? Colors.white
+                        : (isDark ? Colors.white70 : Colors.black87),
+                  ),
+                ),
+              ),
+            ),
+          _buildQuickPasButton(project, isSkipped, isDark),
+        ],
+      );
+    }
+
+    if (primaryType == 'DURATION') {
+      final minCtrl = _getOrCreateMinuteCtrl(project, eval);
+      return Wrap(
+        spacing: 5,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: 58,
+            height: 30,
+            child: TextField(
+              controller: primaryCtrl,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+              onChanged: (_) {
+                setState(() => _dirtyQuickProjectIds.add(project.id));
+              },
+              onSubmitted: (_) => _saveQuickPrimaryValue(project),
+              decoration: InputDecoration(
+                hintText: '0',
+                hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
+                suffixText: 'sa',
+                suffixStyle: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blue.shade600,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 6,
+                ),
+                filled: true,
+                fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(
+                    color: isDirty
+                        ? Colors.green.shade400
+                        : (isDark ? Colors.white24 : Colors.grey.shade300),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.blue, width: 1.4),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 60,
+            height: 30,
+            child: TextField(
+              controller: minCtrl,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+              onChanged: (_) {
+                setState(() => _dirtyQuickProjectIds.add(project.id));
+              },
+              onSubmitted: (_) => _saveQuickPrimaryValue(project),
+              decoration: InputDecoration(
+                hintText: '0',
+                hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
+                suffixText: 'dk',
+                suffixStyle: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blue.shade600,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 6,
+                ),
+                filled: true,
+                fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(
+                    color: isDirty
+                        ? Colors.green.shade400
+                        : (isDark ? Colors.white24 : Colors.grey.shade300),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.blue, width: 1.4),
+                ),
+              ),
+            ),
+          ),
+          _buildQuickSaveIconButton(project, isDirty),
+          _buildQuickPasButton(project, isSkipped, isDark),
+        ],
+      );
+    }
+
+    // NUMERIC (Sayısal Değer)
+    final targetStr = project.targetValue % 1 == 0
+        ? project.targetValue.toStringAsFixed(0)
+        : project.targetValue.toStringAsFixed(1);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox(
+          width: 88,
+          height: 30,
+          child: TextField(
+            controller: primaryCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+            onChanged: (_) {
+              setState(() => _dirtyQuickProjectIds.add(project.id));
+            },
+            onSubmitted: (_) => _saveQuickPrimaryValue(project),
+            decoration: InputDecoration(
+              hintText: 'Hedef: $targetStr',
+              hintStyle: const TextStyle(fontSize: 10.5, color: Colors.grey),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 6,
+              ),
+              filled: true,
+              fillColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(
+                  color: isDirty
+                      ? Colors.green.shade400
+                      : (isDark ? Colors.white24 : Colors.grey.shade300),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Colors.purple, width: 1.4),
+              ),
+            ),
+          ),
+        ),
+        _buildQuickSaveIconButton(project, isDirty),
+        _buildQuickPasButton(project, isSkipped, isDark),
+      ],
+    );
+  }
+
   Widget _buildProjectsSection(bool isDark, bool isMobile) {
     final activeProjects = widget.appState.projects
         .where((p) => !p.isArchived)
@@ -1469,7 +2142,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Projelerinizi değerlendirmek veya saat/dk/not girmek için dokunun:',
+          'Hızlıca değer girin veya Pas geçin; detaylı not/adımlar için proje başlığına dokunun:',
           style: TextStyle(
             fontSize: 11,
             color: isDark ? Colors.white54 : Colors.grey.shade600,
@@ -1493,18 +2166,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
           )
         else
           ...activeProjects.map((project) {
-            ProjectEvaluation? eval;
-            try {
-              eval = widget.appState.evaluations.firstWhere(
-                (e) =>
-                    e.projectId == project.id &&
-                    e.sessionDate.year == _normalizedDate.year &&
-                    e.sessionDate.month == _normalizedDate.month &&
-                    e.sessionDate.day == _normalizedDate.day,
-              );
-            } catch (_) {
-              eval = null;
-            }
+            final ProjectEvaluation? eval = _findEvalForProject(project);
 
             final hasEval = eval != null &&
                 (eval.isSkipped ||
@@ -1528,6 +2190,19 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
               }
             }
 
+            void openDetailPopup() {
+              showProjectEvaluationDialog(
+                context: context,
+                project: project,
+                date: _normalizedDate,
+                onSaved: () {
+                  final updatedEval = _findEvalForProject(project);
+                  _syncQuickControllersForProject(project, updatedEval);
+                  setState(() {});
+                },
+              );
+            }
+
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
@@ -1546,24 +2221,23 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                   width: hasEval ? 1.2 : 0.8,
                 ),
               ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  showProjectEvaluationDialog(
-                    context: context,
-                    project: project,
-                    date: _normalizedDate,
-                    onSaved: () {
-                      setState(() {});
-                    },
-                  );
-                },
-                child: Padding(
-                  padding: EdgeInsets.all(isMobile ? 10.0 : 12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Üst Kısım: Tıklayınca detaylı pop-up açar
+                  InkWell(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(10),
+                    ),
+                    onTap: openDetailPopup,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        isMobile ? 10.0 : 12.0,
+                        isMobile ? 9.0 : 10.0,
+                        isMobile ? 10.0 : 12.0,
+                        6.0,
+                      ),
+                      child: Row(
                         children: [
                           Container(
                             width: 10,
@@ -1601,7 +2275,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                                         ? (eval.performancePercent != null
                                             ? '%${eval.performancePercent!.toStringAsFixed(0)}'
                                             : (eval.durationHours > 0
-                                                ? '${eval.durationHours.toStringAsFixed(1)} sa'
+                                                ? durationStr
                                                 : (eval.score > 0 ? '%${eval.score.toStringAsFixed(0)}' : 'Kayıt Var')))
                                         : '${eval.score.toStringAsFixed(0)} Puan'),
                                 style: TextStyle(
@@ -1616,86 +2290,85 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            const Icon(Icons.edit, size: 14, color: Colors.purple),
+                            const Icon(Icons.open_in_new_rounded, size: 14, color: Colors.purple),
                           ] else ...[
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Doldur',
+                                  'Detay',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                     color: Colors.purple.shade700,
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                Icon(Icons.add_circle_outline, size: 15, color: Colors.purple.shade700),
+                                const SizedBox(width: 3),
+                                Icon(Icons.add_circle_outline, size: 14, color: Colors.purple.shade700),
                               ],
                             ),
                           ],
                         ],
                       ),
-                      const SizedBox(height: 6),
-
-                      // Detaylar / Aktif Özellikler
-                      if (hasEval && !eval.isSkipped) ...[
-                        Row(
-                          children: [
-                            if (eval.durationHours > 0) ...[
-                              Icon(Icons.schedule, size: 12, color: Colors.grey.shade600),
-                              const SizedBox(width: 4),
-                              Text(
-                                durationStr,
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                              ),
-                              const SizedBox(width: 10),
-                            ],
-                            if (eval.checkedSteps.isNotEmpty) ...[
-                              Icon(Icons.check_box_outlined, size: 12, color: Colors.grey.shade600),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${eval.checkedSteps.length}/${eval.getEffectiveSteps(project.checkSteps).length} Adım',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                              ),
-                              const SizedBox(width: 10),
-                            ],
-                          ],
-                        ),
-                        if (eval.note != null && eval.note!.trim().isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            eval.note!,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? Colors.white70 : Colors.black87,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ] else if (!hasEval) ...[
-                        // Henüz doldurulmamışsa projenin aktif özellik etiketlerini göster
-                        Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
-                          children: [
-                            if (project.trackDuration)
-                              _buildFeatureBadge('Saat / Dk', isDark),
-                            if (project.trackPercentage)
-                              _buildFeatureBadge('Yüzde', isDark),
-                            if (project.trackNumeric)
-                              _buildFeatureBadge('Sayısal Değer', isDark),
-                            if (project.checkSteps.isNotEmpty)
-                              _buildFeatureBadge('${project.checkSteps.length} Adım', isDark),
-                            if (project.trackNote)
-                              _buildFeatureBadge('Proje Notu', isDark),
-                          ],
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
+
+                  // Alt Kısım: 1. Girdi Tipi Hızlı Giriş + Pas Butonu
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      isMobile ? 10.0 : 12.0,
+                      2.0,
+                      isMobile ? 10.0 : 12.0,
+                      isMobile ? 9.0 : 10.0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildQuickInputRow(
+                          project,
+                          eval,
+                          isDark,
+                          isMobile,
+                          openDetailPopup,
+                        ),
+                        if (hasEval && !eval.isSkipped) ...[
+                          if (eval.checkedSteps.isNotEmpty ||
+                              (eval.note != null && eval.note!.trim().isNotEmpty))
+                            const SizedBox(height: 6),
+                          if (eval.checkedSteps.isNotEmpty)
+                            InkWell(
+                              onTap: openDetailPopup,
+                              child: Row(
+                                children: [
+                                  Icon(Icons.check_box_outlined, size: 12, color: Colors.grey.shade600),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${eval.checkedSteps.length}/${eval.getEffectiveSteps(project.checkSteps).length} Adım tamamlandı',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (eval.note != null && eval.note!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            InkWell(
+                              onTap: openDetailPopup,
+                              child: Text(
+                                eval.note!,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: isDark ? Colors.white70 : Colors.black87,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             );
           }),
