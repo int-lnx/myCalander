@@ -419,7 +419,7 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                                 borderRadius: BorderRadius.all(Radius.circular(6)),
                               ),
                               child: const Text(
-                                'v3.26',
+                                'v3.27',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,

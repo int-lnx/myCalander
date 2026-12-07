@@ -3630,6 +3630,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       CalendarElement.viewHeader) {
                                     return;
                                   }
+                                  final bool tappedAllDay =
+                                      details.targetElement ==
+                                      CalendarElement.allDayPanel;
                                   final DateTime? targetSlot =
                                       _resolveClickedSlotDateTime(
                                         details,
@@ -3640,6 +3643,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     _startInteractiveDraft(
                                       initialDate: targetSlot,
                                       forceNewReset: true,
+                                      initialIsAllDay: tappedAllDay,
                                     );
                                   }
                                   return;
@@ -6770,6 +6774,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     DateTime? initialDate,
     bool? isTask,
     bool forceNewReset = false,
+    bool initialIsAllDay = false,
   }) {
     final appState = Provider.of<AppState>(context, listen: false);
     final now = DateTime.now();
@@ -6837,11 +6842,15 @@ class _CalendarScreenState extends State<CalendarScreen>
         _draftNotificationOffsets = [];
         _draftIsTrackingEnabled = false;
         _draftShowInMonthView = true;
-        _draftIsAllDay = false;
+        _draftIsAllDay = initialIsAllDay;
         _draftSheetExpanded = false;
         _draftSheetHeight = 172.0;
         _lastAppliedDraftKeywordRuleId = null;
         _appliedDraftKeywordLabel = null;
+        _activeHit = null;
+        _previewFrom = null;
+        _previewTo = null;
+        _interactionMode = _InteractionMode.none;
       } else if (isTask != null && isTask != _draftIsTask) {
         _draftIsTask = isTask;
         _draftTag = defaultTag;
@@ -6907,6 +6916,26 @@ class _CalendarScreenState extends State<CalendarScreen>
         appState.calendarView == CalendarView.day ||
         appState.calendarView == CalendarView.week;
 
+    // 1. Boş takvim hücresine tıklandıysa Syncfusion'ın döndürdüğü tam tarih/saati doğrudan kullan
+    if (details.targetElement == CalendarElement.calendarCell &&
+        details.date != null) {
+      return details.date;
+    }
+
+    // 2. Tüm gün paneline tıklandıysa ilgili günün tarihini döndür
+    if (details.targetElement == CalendarElement.allDayPanel) {
+      final d =
+          (appState.calendarView == CalendarView.day)
+              ? (appState.calendarController.displayDate ??
+                    details.date ??
+                    DateTime.now())
+              : (details.date ??
+                    appState.calendarController.displayDate ??
+                    DateTime.now());
+      return DateTime(d.year, d.month, d.day, 9, 0);
+    }
+
+    // 3. Mevcut bir etkinliğin üzerine tıklandıysa Gün/Hafta ızgara koordinatından tıklanan tam gün ve saati hesapla
     if (isDayOrWeek) {
       if (_timeGridRenderBox != null &&
           _timeGridRenderBox!.attached &&
@@ -6943,20 +6972,57 @@ class _CalendarScreenState extends State<CalendarScreen>
           );
         }
       }
+
+      if (_lastPointerLocalPos != null) {
+        final calDetails = appState.calendarController.getCalendarDetailsAtOffset
+            ?.call(_lastPointerLocalPos!);
+        if (calDetails?.date != null) {
+          return calDetails!.date;
+        }
+      }
     }
 
     if (details.date != null) {
       return details.date;
     }
+
+    if (_lastHoveredDateTime != null) {
+      return _lastHoveredDateTime;
+    }
+
     if (details.appointments != null && details.appointments!.isNotEmpty) {
       final raw = details.appointments!.last;
       if (raw is Appointment) return raw.startTime;
-      if (raw is Event) return raw.from;
-      if (raw is TaskItem) return raw.from;
+      final DateTime fallbackDay =
+          appState.calendarController.displayDate ?? DateTime.now();
+      if (raw is Event) {
+        if (raw.recurrenceRule != null && raw.recurrenceRule!.isNotEmpty) {
+          return DateTime(
+            fallbackDay.year,
+            fallbackDay.month,
+            fallbackDay.day,
+            raw.from.hour,
+            raw.from.minute,
+          );
+        }
+        return raw.from;
+      }
+      if (raw is TaskItem && raw.from != null) {
+        if (raw.recurrenceRule != null && raw.recurrenceRule!.isNotEmpty) {
+          return DateTime(
+            fallbackDay.year,
+            fallbackDay.month,
+            fallbackDay.day,
+            raw.from!.hour,
+            raw.from!.minute,
+          );
+        }
+        return raw.from;
+      }
       if (raw is ProjectEvaluation) return raw.sessionDate;
       if (raw is DayNote) return raw.date;
     }
-    return _lastHoveredDateTime;
+    return null;
   }
 
   Widget _buildAwaitingPlacementBanner(AppState appState) {
@@ -7077,8 +7143,15 @@ class _CalendarScreenState extends State<CalendarScreen>
   void _saveInteractiveDraft(AppState appState) {
     final String title = _draftTitleCtrl.text.trim();
     if (title.isEmpty) {
-      // Başlık girilmeden kapatılır/kaydedilmeye çalışılırsa etkinlik oluşmaz
-      _cancelInteractiveDraft();
+      _draftTitleFocusNode.requestFocus();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Kaydetmek için lütfen bir başlık girin'),
+            duration: Duration(seconds: 2),
+          ),
+        );
       return;
     }
 
@@ -7340,23 +7413,25 @@ class _CalendarScreenState extends State<CalendarScreen>
                 });
               },
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 10, 4),
-                child: Column(
-                  children: [
-                    // Küçük Sürükleme Çubuğu
-                    Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? Colors.grey.shade600
-                            : Colors.grey.shade400,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.grey.shade600
+                          : Colors.grey.shade400,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    const SizedBox(height: 6),
-                    // 1. SATIR: Tür Seçici (Etkinlik / Görev Toggle) + Detaylar + Kaydet / Kapat
-                    Row(
+                  ),
+                ),
+              ),
+            ),
+            // 1. SATIR: Tür Seçici (Etkinlik / Görev Toggle) + Detaylar + Kaydet / Kapat
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 10, 4),
+              child: Row(
                       children: [
                         // Etkinlik / Görev Seçici
                         Container(
@@ -7581,10 +7656,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
 
             // ── 2. SATIR: Başlık Adı Alanı ──
             Padding(
