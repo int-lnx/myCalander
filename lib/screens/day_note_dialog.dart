@@ -558,23 +558,31 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                             Text(
                               eval.isSkipped
                                   ? 'Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)}'
-                                  : (project.evaluationType == 'PERCENTAGE'
-                                        ? (eval.performancePercent != null
-                                            ? '%${eval.performancePercent!.toStringAsFixed(0)}'
-                                            : (eval.score > 0
-                                                ? '%${eval.score.toStringAsFixed(0)}'
-                                                : (eval.durationHours > 0
-                                                    ? '${eval.durationHours.toStringAsFixed(1)} sa'
-                                                    : 'Kayıt Var')))
-                                        : '${eval.score.toStringAsFixed(0)} Puan'),
+                                  : (() {
+                                      final String base = project.evaluationType == 'PERCENTAGE'
+                                          ? (eval.performancePercent != null
+                                              ? '%${eval.performancePercent!.toStringAsFixed(0)}'
+                                              : (eval.score > 0
+                                                  ? '%${eval.score.toStringAsFixed(0)}'
+                                                  : (eval.durationHours > 0
+                                                      ? '${eval.durationHours.toStringAsFixed(1)} sa'
+                                                      : 'Kayıt Var')))
+                                          : '${eval.score.toStringAsFixed(0)} Puan';
+                                      if (eval.isFailedByLimit) {
+                                        return '$base (Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)})';
+                                      }
+                                      return base;
+                                    })(),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: eval.isSkipped
+                                color: (eval.isSkipped || eval.isFailedByLimit)
                                     ? Colors.red
-                                    : (eval.performancePercent != null && eval.performancePercent == 0
-                                        ? Colors.orange.shade800
-                                        : Colors.green.shade700),
+                                    : (eval.appliedLimit != null
+                                        ? Colors.green.shade700
+                                        : (eval.performancePercent != null && eval.performancePercent == 0
+                                            ? Colors.orange.shade800
+                                            : Colors.green.shade700)),
                               ),
                             ),
                           ],
@@ -1683,7 +1691,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
           break;
         }
       }
-      if (checkEv != null && checkEv.isSkipped) {
+      if (checkEv != null && checkEv.isEffectivePas) {
         skipCount++;
         checkDate = checkDate.subtract(const Duration(days: 1));
       } else {
@@ -2271,12 +2279,22 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
               } else {
                 badgeLabel = '${eval.score.toStringAsFixed(0)} Puan';
               }
-              final bool isZeroPct =
-                  eval.performancePercent != null && eval.performancePercent == 0;
-              badgeBg = isZeroPct
-                  ? Colors.orange.withValues(alpha: 0.16)
-                  : Colors.green.withValues(alpha: 0.16);
-              badgeFg = isZeroPct ? Colors.orange.shade800 : Colors.green.shade700;
+              final bool isFailedLimit = eval.isFailedByLimit;
+              if (isFailedLimit) {
+                final pasCnt = widget.appState.getPasCount(project.id, eval.sessionDate);
+                badgeLabel = '$badgeLabel · Pas $pasCnt';
+                badgeBg = Colors.red.withValues(alpha: 0.16);
+                badgeFg = Colors.red.shade700;
+              } else {
+                final bool isZeroPct =
+                    eval.appliedLimit == null &&
+                    eval.performancePercent != null &&
+                    eval.performancePercent == 0;
+                badgeBg = isZeroPct
+                    ? Colors.orange.withValues(alpha: 0.16)
+                    : Colors.green.withValues(alpha: 0.16);
+                badgeFg = isZeroPct ? Colors.orange.shade800 : Colors.green.shade700;
+              }
             } else {
               badgeLabel = project.checkSteps.isNotEmpty
                   ? '${project.checkSteps.length} Adım'

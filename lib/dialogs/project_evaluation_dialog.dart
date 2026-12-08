@@ -113,7 +113,62 @@ void showProjectEvaluationDialog({
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  if (project.successLimit != null) ...[
+                    const SizedBox(height: 10),
+                    Builder(
+                      builder: (context) {
+                        final lim = project.successLimit!;
+                        final limStr = lim == lim.roundToDouble()
+                            ? lim.toStringAsFixed(0)
+                            : lim.toString();
+                        final metric = project.effectiveLimitMetric;
+                        final unitVal = metric == 'PERCENTAGE'
+                            ? '%$limStr'
+                            : (metric == 'DURATION' ? '$limStr sa' : limStr);
+                        final ruleText = project.isReverseLimit
+                            ? 'Tersine Limit: ≤ $unitVal başarılı (üstü Pas gibi sayılır)'
+                            : 'Başarı Limiti: ≥ $unitVal başarılı (altı Pas gibi sayılır)';
+                        return Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: project.isReverseLimit
+                                ? Colors.deepOrange.withValues(alpha: 0.10)
+                                : Colors.blue.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: project.isReverseLimit
+                                  ? Colors.deepOrange.withValues(alpha: 0.35)
+                                  : Colors.blue.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                project.isReverseLimit ? Icons.swap_vert : Icons.speed,
+                                size: 15,
+                                color: project.isReverseLimit ? Colors.deepOrange : Colors.blue,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  ruleText,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: project.isReverseLimit
+                                        ? Colors.deepOrange.shade700
+                                        : Colors.blue.shade700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   SwitchListTile(
                     title: const Text('Bugünü Boş Geç (Pas)'),
                     value: isSkipped,
@@ -358,7 +413,7 @@ void showProjectEvaluationDialog({
                           break;
                         }
                       }
-                      if (checkEv != null && checkEv.isSkipped) {
+                      if (checkEv != null && checkEv.isEffectivePas) {
                         skipCount++;
                         checkDate = checkDate.subtract(const Duration(days: 1));
                       } else {

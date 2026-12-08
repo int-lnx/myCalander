@@ -47,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.28';
+  static const String appVersion = '3.29';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -2697,11 +2697,39 @@ class AppState extends ChangeNotifier {
 
   void addOrUpdateEvaluation(ProjectEvaluation evaluation) {
     ProjectEvaluation finalEval = evaluation;
+    final proj = _projects.where((p) => p.id == finalEval.projectId).firstOrNull;
     if (finalEval.checkStepsSnapshot == null) {
-      final proj = _projects.where((p) => p.id == finalEval.projectId).firstOrNull;
       if (proj != null && (proj.checkSteps.isNotEmpty || finalEval.checkedSteps.isNotEmpty)) {
         finalEval = finalEval.copyWith(
           checkStepsSnapshot: finalEval.getEffectiveSteps(proj.checkSteps),
+        );
+      }
+    }
+
+    // Kayıt anındaki proje limitine göre başarısızlık (Pas-benzeri) durumunu anlık olarak sabitle.
+    // Limit ileride değişse bile eski kayıtların pas-fail durumu değişmez.
+    if (proj != null) {
+      if (finalEval.isSkipped) {
+        finalEval = finalEval.copyWith(
+          isFailedByLimit: false,
+          clearAppliedLimit: true,
+        );
+      } else if (proj.successLimit != null) {
+        final failed = proj.evaluateIsFailedByLimit(
+          isSkipped: false,
+          score: finalEval.score,
+          durationHours: finalEval.durationHours,
+          performancePercent: finalEval.performancePercent,
+        );
+        finalEval = finalEval.copyWith(
+          isFailedByLimit: failed,
+          appliedLimit: proj.successLimit,
+          appliedReverseLimit: proj.isReverseLimit,
+        );
+      } else {
+        finalEval = finalEval.copyWith(
+          isFailedByLimit: false,
+          clearAppliedLimit: true,
         );
       }
     }
@@ -6341,7 +6369,7 @@ class AppState extends ChangeNotifier {
 
       if (dayEval.id.isEmpty) {
         count++;
-      } else if (dayEval.isSkipped) {
+      } else if (dayEval.isEffectivePas) {
         count++;
       } else {
         // Successful log entry found, reset/stop counting!

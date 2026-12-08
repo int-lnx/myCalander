@@ -4141,19 +4141,24 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     final proj = appState.projects.firstWhere(
                                       (p) => p.id == appointment.projectId,
                                     );
-                                    bgColor = appointment.isSkipped
+                                    bgColor = appointment.isEffectivePas
                                         ? Colors.red.shade400
                                         : Color(proj.colorValue);
                                     title = appointment.isSkipped
                                         ? '📊 ${proj.title}: Pas ${appState.getPasCount(proj.id, appointment.sessionDate)}'
-                                        : (proj.evaluationType == 'PERCENTAGE'
-                                              ? (appointment.performancePercent !=
-                                                        null
+                                        : (() {
+                                            final base = proj.evaluationType == 'PERCENTAGE'
+                                                ? (appointment.performancePercent != null
                                                     ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
                                                     : (appointment.score > 0
-                                                          ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
-                                                          : '📊 ${proj.title}'))
-                                              : '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan');
+                                                        ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
+                                                        : '📊 ${proj.title}'))
+                                                : '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan';
+                                            if (appointment.isFailedByLimit) {
+                                              return '$base (Pas ${appState.getPasCount(proj.id, appointment.sessionDate)})';
+                                            }
+                                            return base;
+                                          })();
                                   } catch (_) {
                                     bgColor = Colors.grey.shade400;
                                     title = '📊 Değerlendirme';
@@ -11350,16 +11355,22 @@ class EventDataSource extends CalendarDataSource {
         if (item.isSkipped) {
           return '📊 ${project.title}: Pas ${appState!.getPasCount(project.id, item.sessionDate)}';
         }
+        String baseTitle;
         if (project.evaluationType == 'PERCENTAGE') {
           if (item.performancePercent != null) {
-            return '📊 ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
+            baseTitle = '📊 ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
           } else if (item.score > 0) {
-            return '📊 ${project.title}: %${item.score.toStringAsFixed(0)}';
+            baseTitle = '📊 ${project.title}: %${item.score.toStringAsFixed(0)}';
           } else {
-            return '📊 ${project.title}';
+            baseTitle = '📊 ${project.title}';
           }
+        } else {
+          baseTitle = '📊 ${project.title}: ${item.score.toStringAsFixed(0)} Puan';
         }
-        return '📊 ${project.title}: ${item.score.toStringAsFixed(0)} Puan';
+        if (item.isFailedByLimit) {
+          return '$baseTitle (Pas ${appState!.getPasCount(project.id, item.sessionDate)})';
+        }
+        return baseTitle;
       } catch (_) {
         return '📊 Değerlendirme';
       }

@@ -43,6 +43,9 @@ class Project {
   final bool isParentProject; // Bu proje bir Üst Proje mi?
   final List<String> childProjectIds; // Bu üst projeye bağlı alt projelerin id listesi
   final String subProjectAggregation; // 'MAX', 'AVG', 'MIN' (Üst projenin alt projelerden değer alma kuralı)
+  final double? successLimit; // Başarı alt/üst limiti (altı veya tersine modda üstü Pas gibi sayılır)
+  final String? limitMetric; // 'PERCENTAGE', 'NUMERIC', 'DURATION' (null ise otomatik belirlenir)
+  final bool isReverseLimit; // Tersine çalış: true ise limitin altı/eşiti başarı, üstü zarar/başarısız
 
   const Project({
     required this.id,
@@ -70,7 +73,46 @@ class Project {
     this.isParentProject = false,
     this.childProjectIds = const [],
     this.subProjectAggregation = 'MAX',
+    this.successLimit,
+    this.limitMetric,
+    this.isReverseLimit = false,
   });
+
+  String get effectiveLimitMetric {
+    if (limitMetric != null &&
+        ((limitMetric == 'PERCENTAGE' && trackPercentage) ||
+            (limitMetric == 'NUMERIC' && trackNumeric) ||
+            (limitMetric == 'DURATION' && trackDuration))) {
+      return limitMetric!;
+    }
+    if (trackPercentage) return 'PERCENTAGE';
+    if (trackNumeric) return 'NUMERIC';
+    if (trackDuration) return 'DURATION';
+    return evaluationType == 'NUMERIC' ? 'NUMERIC' : 'PERCENTAGE';
+  }
+
+  bool evaluateIsFailedByLimit({
+    required bool isSkipped,
+    required double score,
+    required double durationHours,
+    double? performancePercent,
+  }) {
+    if (isSkipped || successLimit == null) return false;
+    final metric = effectiveLimitMetric;
+    double? value;
+    if (metric == 'PERCENTAGE') {
+      value = performancePercent ?? score;
+    } else if (metric == 'NUMERIC') {
+      value = score;
+    } else if (metric == 'DURATION') {
+      value = durationHours;
+    }
+    if (value == null) return false;
+    if (isReverseLimit) {
+      return value > successLimit!;
+    }
+    return value < successLimit!;
+  }
 
   double calculateSingleSuccessPercentage(double score) {
     if (evaluationType == 'PERCENTAGE') {
@@ -132,7 +174,11 @@ class Project {
     bool? isParentProject,
     List<String>? childProjectIds,
     String? subProjectAggregation,
+    double? successLimit,
+    String? limitMetric,
+    bool? isReverseLimit,
     bool clearSubTag = false,
+    bool clearSuccessLimit = false,
   }) {
     return Project(
       id: id ?? this.id,
@@ -160,6 +206,9 @@ class Project {
       isParentProject: isParentProject ?? this.isParentProject,
       childProjectIds: childProjectIds ?? this.childProjectIds,
       subProjectAggregation: subProjectAggregation ?? this.subProjectAggregation,
+      successLimit: clearSuccessLimit ? null : (successLimit ?? this.successLimit),
+      limitMetric: limitMetric ?? this.limitMetric,
+      isReverseLimit: isReverseLimit ?? this.isReverseLimit,
     );
   }
 
@@ -190,6 +239,9 @@ class Project {
       'isParentProject': isParentProject,
       'childProjectIds': childProjectIds,
       'subProjectAggregation': subProjectAggregation,
+      'successLimit': successLimit,
+      'limitMetric': limitMetric,
+      'isReverseLimit': isReverseLimit,
     };
   }
 
@@ -253,6 +305,11 @@ class Project {
       isParentProject: json['isParentProject'] as bool? ?? false,
       childProjectIds: children,
       subProjectAggregation: json['subProjectAggregation'] as String? ?? 'MAX',
+      successLimit: (json['successLimit'] as num?)?.toDouble(),
+      limitMetric: json['limitMetric'] as String?,
+      isReverseLimit:
+          json['isReverseLimit'] as bool? ??
+          (json['isNegativeGoal'] as bool? ?? false),
     );
   }
 }

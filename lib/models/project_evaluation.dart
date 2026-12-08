@@ -15,6 +15,9 @@ class ProjectEvaluation {
   final List<TrackingValue> trackingValues;
   final List<String> checkedSteps;
   final List<ProjectStep>? checkStepsSnapshot;
+  final bool isFailedByLimit;
+  final double? appliedLimit;
+  final bool? appliedReverseLimit;
 
   const ProjectEvaluation({
     required this.id,
@@ -30,7 +33,13 @@ class ProjectEvaluation {
     this.trackingValues = const [],
     this.checkedSteps = const [],
     this.checkStepsSnapshot,
+    this.isFailedByLimit = false,
+    this.appliedLimit,
+    this.appliedReverseLimit,
   });
+
+  /// Pas geçilmiş veya kayıt anındaki proje limitinin altında/üstünde kalmışsa true döner.
+  bool get isEffectivePas => isSkipped || isFailedByLimit;
 
   /// Bu değerlendirmeye ait geçerli kontrol adımlarını döner.
   /// Eğer değerlendirme kaydedilirken checkStepsSnapshot alınmışsa onu döner.
@@ -62,10 +71,14 @@ class ProjectEvaluation {
     List<TrackingValue>? trackingValues,
     List<String>? checkedSteps,
     List<ProjectStep>? checkStepsSnapshot,
+    bool? isFailedByLimit,
+    double? appliedLimit,
+    bool? appliedReverseLimit,
     bool clearNote = false,
     bool clearStepId = false,
     bool clearPerformancePercent = false,
     bool clearCheckStepsSnapshot = false,
+    bool clearAppliedLimit = false,
   }) {
     return ProjectEvaluation(
       id: id ?? this.id,
@@ -81,6 +94,9 @@ class ProjectEvaluation {
       trackingValues: trackingValues ?? this.trackingValues,
       checkedSteps: checkedSteps ?? this.checkedSteps,
       checkStepsSnapshot: clearCheckStepsSnapshot ? null : (checkStepsSnapshot ?? this.checkStepsSnapshot),
+      isFailedByLimit: isFailedByLimit ?? this.isFailedByLimit,
+      appliedLimit: clearAppliedLimit ? null : (appliedLimit ?? this.appliedLimit),
+      appliedReverseLimit: clearAppliedLimit ? null : (appliedReverseLimit ?? this.appliedReverseLimit),
     );
   }
 
@@ -100,6 +116,9 @@ class ProjectEvaluation {
       'checkedSteps': checkedSteps,
       if (checkStepsSnapshot != null)
         'checkStepsSnapshot': checkStepsSnapshot!.map((v) => v.toJson()).toList(),
+      'isFailedByLimit': isFailedByLimit,
+      if (appliedLimit != null) 'appliedLimit': appliedLimit,
+      if (appliedReverseLimit != null) 'appliedReverseLimit': appliedReverseLimit,
     };
   }
 
@@ -142,6 +161,9 @@ class ProjectEvaluation {
       trackingValues: tValues,
       checkedSteps: cSteps,
       checkStepsSnapshot: snapshotSteps,
+      isFailedByLimit: json['isFailedByLimit'] as bool? ?? false,
+      appliedLimit: (json['appliedLimit'] as num?)?.toDouble(),
+      appliedReverseLimit: json['appliedReverseLimit'] as bool?,
     );
   }
 }

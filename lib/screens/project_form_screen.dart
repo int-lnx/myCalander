@@ -37,7 +37,23 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
   late TextEditingController _defaultPercentageController;
   late TextEditingController _defaultNumericController;
   late TextEditingController _defaultDurationController;
+  late TextEditingController _successLimitController;
+  String? _limitMetric;
+  bool _isReverseLimit = false;
   List<ProjectStep> _checkSteps = [];
+
+  String get _effectiveLimitMetric {
+    if (_limitMetric != null &&
+        ((_limitMetric == 'PERCENTAGE' && _trackPercentage) ||
+            (_limitMetric == 'NUMERIC' && _trackNumeric) ||
+            (_limitMetric == 'DURATION' && _trackDuration))) {
+      return _limitMetric!;
+    }
+    if (_trackPercentage) return 'PERCENTAGE';
+    if (_trackNumeric) return 'NUMERIC';
+    if (_trackDuration) return 'DURATION';
+    return 'PERCENTAGE';
+  }
 
   // Üst Proje Özel Alanları
   late TextEditingController _parentTitleController;
@@ -98,6 +114,15 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
     _defaultDurationController = TextEditingController(
       text: (!isExistingParent && proj?.defaultDuration != null) ? proj!.defaultDuration!.toString() : '',
     );
+    _successLimitController = TextEditingController(
+      text: (!isExistingParent && proj?.successLimit != null)
+          ? (proj!.successLimit! == proj.successLimit!.roundToDouble()
+              ? proj.successLimit!.toStringAsFixed(0)
+              : proj.successLimit!.toString())
+          : '',
+    );
+    _limitMetric = !isExistingParent ? proj?.limitMetric : null;
+    _isReverseLimit = !isExistingParent ? (proj?.isReverseLimit ?? proj?.isNegativeGoal ?? false) : false;
     _checkSteps = List<ProjectStep>.from(proj?.checkSteps ?? []);
 
     // Üst Proje Başlangıç Değerleri
@@ -117,6 +142,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
     _defaultPercentageController.dispose();
     _defaultNumericController.dispose();
     _defaultDurationController.dispose();
+    _successLimitController.dispose();
     _parentTitleController.dispose();
     _parentDetailsController.dispose();
     super.dispose();
@@ -364,6 +390,134 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
                 if (parsed != null) {
                   _targetValue = parsed;
                 }
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (_trackPercentage || _trackNumeric || _trackDuration) ...[
+            Builder(
+              builder: (context) {
+                final enabledMetrics = <String>[
+                  if (_trackPercentage) 'PERCENTAGE',
+                  if (_trackNumeric) 'NUMERIC',
+                  if (_trackDuration) 'DURATION',
+                ];
+                final activeMetric = _effectiveLimitMetric;
+                final String metricLabel = activeMetric == 'PERCENTAGE'
+                    ? 'Başarı Limiti (%)'
+                    : (activeMetric == 'DURATION'
+                        ? 'Başarı Limiti (Saat)'
+                        : 'Başarı Limiti (Sayısal)');
+                final String metricHint = activeMetric == 'PERCENTAGE'
+                    ? 'Örn: 80 (boş bırakılırsa limit yok)'
+                    : (activeMetric == 'DURATION'
+                        ? 'Örn: 7 (boş bırakılırsa limit yok)'
+                        : 'Örn: 30 veya 2 (boş bırakılırsa limit yok)');
+                final String? metricSuffix = activeMetric == 'PERCENTAGE'
+                    ? '%'
+                    : (activeMetric == 'DURATION' ? 'saat' : null);
+
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _isReverseLimit
+                        ? Colors.deepOrange.withValues(alpha: 0.06)
+                        : Colors.blue.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _isReverseLimit
+                          ? Colors.deepOrange.withValues(alpha: 0.35)
+                          : Colors.blue.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            _isReverseLimit ? Icons.swap_vert : Icons.speed,
+                            size: 18,
+                            color: _isReverseLimit ? Colors.deepOrange : Colors.blue,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Başarı Limiti ve Tersine Çalışma',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                          ),
+                        ],
+                      ),
+                      if (enabledMetrics.length > 1) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (_trackPercentage)
+                              ChoiceChip(
+                                label: const Text('Yüzde (%)', style: TextStyle(fontSize: 11.5)),
+                                selected: activeMetric == 'PERCENTAGE',
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) => setState(() => _limitMetric = 'PERCENTAGE'),
+                              ),
+                            if (_trackNumeric)
+                              ChoiceChip(
+                                label: const Text('Sayısal', style: TextStyle(fontSize: 11.5)),
+                                selected: activeMetric == 'NUMERIC',
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) => setState(() => _limitMetric = 'NUMERIC'),
+                              ),
+                            if (_trackDuration)
+                              ChoiceChip(
+                                label: const Text('Süre (Saat)', style: TextStyle(fontSize: 11.5)),
+                                selected: activeMetric == 'DURATION',
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) => setState(() => _limitMetric = 'DURATION'),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _successLimitController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: metricLabel,
+                          hintText: metricHint,
+                          suffixText: metricSuffix,
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'Tersine Çalış',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                        subtitle: const Text(
+                          'Açıkken limitin üstü başarısız (zarar), altı ve eşiti başarılı sayılır (örn: sigara azaltma ≤ 2).',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                        value: _isReverseLimit,
+                        activeThumbColor: Colors.deepOrange,
+                        onChanged: (val) {
+                          setState(() {
+                            _isReverseLimit = val;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _isReverseLimit
+                            ? '• Limitin üstündeki kayıtlar Pas gibi değerlendirilir ve pas serisini sıfırlamaz.\n• Limit değişikliği eski kayıtları etkilemez, yalnızca yeni kayıtlara uygulanır.'
+                            : '• Limitin altındaki kayıtlar Pas gibi değerlendirilir ve pas serisini sıfırlamaz.\n• Limit değişikliği eski kayıtları etkilemez, yalnızca yeni kayıtlara uygulanır.',
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.35),
+                      ),
+                    ],
+                  ),
+                );
               },
             ),
             const SizedBox(height: 16),
@@ -805,9 +959,10 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
       if (_normalFormKey.currentState!.validate()) {
         final tagColor = appState.getEventTagColor(_tag) ?? 0xFF2196F3;
 
-        final double? defPct = double.tryParse(_defaultPercentageController.text);
-        final double? defNum = double.tryParse(_defaultNumericController.text);
-        final double? defDur = double.tryParse(_defaultDurationController.text);
+        final double? defPct = double.tryParse(_defaultPercentageController.text.trim().replaceAll(',', '.'));
+        final double? defNum = double.tryParse(_defaultNumericController.text.trim().replaceAll(',', '.'));
+        final double? defDur = double.tryParse(_defaultDurationController.text.trim().replaceAll(',', '.'));
+        final double? parsedLimit = double.tryParse(_successLimitController.text.trim().replaceAll(',', '.'));
 
         final proj = Project(
           id: widget.existingProject?.id ?? IdGenerator.generate(_titleController.text),
@@ -819,6 +974,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
           evaluationType: _trackPercentage ? 'PERCENTAGE' : 'NUMERIC',
           targetValue: _targetValue,
           isArchived: _isArchived,
+          isNegativeGoal: _isReverseLimit,
           trackPercentage: _trackPercentage,
           trackNumeric: _trackNumeric,
           trackDuration: _trackDuration,
@@ -832,6 +988,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> with SingleTicker
           isParentProject: false,
           childProjectIds: const [],
           subProjectAggregation: 'MAX',
+          successLimit: parsedLimit,
+          limitMetric: parsedLimit != null ? _effectiveLimitMetric : null,
+          isReverseLimit: _isReverseLimit,
         );
 
         if (widget.existingProject == null) {
