@@ -8000,6 +8000,59 @@ class _CalendarScreenState extends State<CalendarScreen>
                         });
                       },
                     ),
+                    // Hızlı Süre Seçenekleri (30 dk, 40 dk, 1 sa, 1.5 sa, 2 sa, 3 sa)
+                    for (final preset in const [
+                      (minutes: 30, label: '30 dk'),
+                      (minutes: 40, label: '40 dk'),
+                      (minutes: 60, label: '1 sa'),
+                      (minutes: 90, label: '1.5 sa'),
+                      (minutes: 120, label: '2 sa'),
+                      (minutes: 180, label: '3 sa'),
+                    ]) ...[
+                      const SizedBox(width: 4),
+                      ChoiceChip(
+                        label: Text(
+                          preset.label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight:
+                                !_draftIsAllDay && durMinutes == preset.minutes
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                            color:
+                                !_draftIsAllDay && durMinutes == preset.minutes
+                                ? accentColor
+                                : null,
+                          ),
+                        ),
+                        selected:
+                            !_draftIsAllDay && durMinutes == preset.minutes,
+                        showCheckmark: false,
+                        selectedColor: accentColor.withValues(alpha: 0.16),
+                        side: BorderSide(
+                          color: !_draftIsAllDay && durMinutes == preset.minutes
+                              ? accentColor.withValues(alpha: 0.65)
+                              : (isDark
+                                    ? Colors.white24
+                                    : Colors.grey.shade300),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 0,
+                        ),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) {
+                          setState(() {
+                            _draftIsAllDay = false;
+                            _draftTo = _draftFrom.add(
+                              Duration(minutes: preset.minutes),
+                            );
+                          });
+                        },
+                      ),
+                    ],
                     const SizedBox(width: 6),
                     // Aylık Görünümde Göster Seçeneği (Hızlı Erişim)
                     FilterChip(
