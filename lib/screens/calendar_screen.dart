@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -117,6 +118,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   DateTime? _lastFocusedOccurrenceFrom;
   dynamic _copiedItem;
   DateTime? _copiedOccurrenceFrom;
+  bool _isCutMode = false;
   bool _pasteUseOriginalTime = false;
   DateTime? _lastHoveredDateTime;
   final List<_CalendarUndoEntry> _undoStack = [];
@@ -250,6 +252,8 @@ class _CalendarScreenState extends State<CalendarScreen>
     setState(() {
       _manipulatedCardId = hit.occurrence.id;
       _manipulatedCardFrom = hit.occurrence.fullFrom;
+      _lastFocusedItem = hit.occurrence.originalItem;
+      _lastFocusedOccurrenceFrom = hit.occurrence.fullFrom;
     });
   }
 
@@ -962,14 +966,59 @@ class _CalendarScreenState extends State<CalendarScreen>
     }
   }
 
-  void _copyItemToClipboard(dynamic item, DateTime? occurrenceFrom) {
+  void _copyItemToClipboard(
+    dynamic item,
+    DateTime? occurrenceFrom, {
+    bool isCut = false,
+    bool clearHover = true,
+  }) {
     if (item is! Event && item is! TaskItem) return;
     setState(() {
       _copiedItem = item;
       _copiedOccurrenceFrom = occurrenceFrom;
-      _lastHoveredDateTime = null;
+      _isCutMode = isCut;
+      if (clearHover) {
+        _lastHoveredDateTime = null;
+      }
+      if (isCut) {
+        _manipulatedCardId = null;
+        _manipulatedCardFrom = null;
+      }
     });
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  }
+
+  (dynamic, DateTime?) _resolveSelectedClipboardTarget(AppState appState) {
+    if (_manipulatedCardId != null && _manipulatedCardId != _draftItemId) {
+      if (_lastFocusedItem is Event &&
+          (_lastFocusedItem as Event).id == _manipulatedCardId) {
+        return (
+          _lastFocusedItem,
+          _manipulatedCardFrom ?? _lastFocusedOccurrenceFrom,
+        );
+      }
+      if (_lastFocusedItem is TaskItem &&
+          (_lastFocusedItem as TaskItem).id == _manipulatedCardId) {
+        return (
+          _lastFocusedItem,
+          _manipulatedCardFrom ?? _lastFocusedOccurrenceFrom,
+        );
+      }
+      final ev = appState.getEventById(_manipulatedCardId!);
+      if (ev != null) {
+        return (ev, _manipulatedCardFrom ?? ev.from);
+      }
+      final tk = appState.tasks
+          .where((t) => t.id == _manipulatedCardId)
+          .firstOrNull;
+      if (tk != null) {
+        return (tk, _manipulatedCardFrom ?? tk.from);
+      }
+    }
+    if (_lastFocusedItem is Event || _lastFocusedItem is TaskItem) {
+      return (_lastFocusedItem, _lastFocusedOccurrenceFrom);
+    }
+    return (null, null);
   }
 
   void _pasteCopiedItemAt(
@@ -979,9 +1028,11 @@ class _CalendarScreenState extends State<CalendarScreen>
   }) {
     final dynamic item = _copiedItem;
     if (item == null) return;
+    final bool wasCut = _isCutMode;
+    final DateTime? cutOccFrom = _copiedOccurrenceFrom;
 
     if (item is Event) {
-      final DateTime baseFrom = (_copiedOccurrenceFrom ?? item.from).toLocal();
+      final DateTime baseFrom = (cutOccFrom ?? item.from).toLocal();
       final Duration duration = item.to.difference(item.from);
       final DateTime newFrom = (item.isAllDay || isMonthOrDateOnly)
           ? DateTime(
@@ -999,23 +1050,73 @@ class _CalendarScreenState extends State<CalendarScreen>
               targetDateTime.minute,
             );
       final DateTime newTo = newFrom.add(duration);
-      final Event pasted = item.copyWith(
-        id: IdGenerator.generate('${item.title}_kopya', date: newFrom),
-        from: newFrom,
-        to: newTo,
-        clearRecurrenceRule: true,
-        clearRecurrenceExceptionDates: true,
-        createdAt: DateTime.now(),
-      );
-      appState.addEvent(pasted);
       final String timeStr =
           '${newFrom.day}.${newFrom.month}.${newFrom.year} ${newFrom.hour.toString().padLeft(2, '0')}:${newFrom.minute.toString().padLeft(2, '0')}';
-      _showUndoSnackBar('"${item.title}" ($timeStr) yapıştırıldı', () {
-        appState.deleteEvent(pasted.id);
-      });
+
+      if (wasCut) {
+        final Event currentEvent = appState.getEventById(item.id) ?? item;
+        final bool isRecurring =
+            currentEvent.recurrenceRule != null &&
+            currentEvent.recurrenceRule!.isNotEmpty;
+        if (isRecurring) {
+          final Event previousParent = currentEvent;
+          final DateTime parentBaseStart = currentEvent.from.toLocal();
+          final DateTime occLocal = baseFrom.toLocal();
+          final DateTime exceptionDate = DateTime(
+            occLocal.year,
+            occLocal.month,
+            occLocal.day,
+            parentBaseStart.hour,
+            parentBaseStart.minute,
+          );
+          final List<DateTime> updatedExceptions = List<DateTime>.from(
+            currentEvent.recurrenceExceptionDates ?? [],
+          )..add(exceptionDate);
+          appState.updateEvent(
+            currentEvent.copyWith(recurrenceExceptionDates: updatedExceptions),
+          );
+          final Event detachedClone = currentEvent.copyWith(
+            id: IdGenerator.generate('${currentEvent.title}_tasindi', date: newFrom),
+            from: newFrom,
+            to: newTo,
+            clearRecurrenceRule: true,
+            clearRecurrenceExceptionDates: true,
+            createdAt: DateTime.now(),
+          );
+          appState.addEvent(detachedClone);
+          _showUndoSnackBar('"${currentEvent.title}" ($timeStr) taşındı', () {
+            appState.deleteEvent(detachedClone.id);
+            appState.updateEvent(previousParent);
+          });
+        } else {
+          final Event previousEvent = currentEvent;
+          appState.updateEvent(currentEvent.copyWith(from: newFrom, to: newTo));
+          _showUndoSnackBar('"${currentEvent.title}" ($timeStr) taşındı', () {
+            appState.updateEvent(previousEvent);
+          });
+        }
+        setState(() {
+          _copiedItem = null;
+          _copiedOccurrenceFrom = null;
+          _isCutMode = false;
+        });
+      } else {
+        final Event pasted = item.copyWith(
+          id: IdGenerator.generate('${item.title}_kopya', date: newFrom),
+          from: newFrom,
+          to: newTo,
+          clearRecurrenceRule: true,
+          clearRecurrenceExceptionDates: true,
+          createdAt: DateTime.now(),
+        );
+        appState.addEvent(pasted);
+        _showUndoSnackBar('"${item.title}" ($timeStr) yapıştırıldı', () {
+          appState.deleteEvent(pasted.id);
+        });
+      }
     } else if (item is TaskItem) {
       final DateTime baseFrom =
-          (_copiedOccurrenceFrom ?? item.from ?? DateTime.now()).toLocal();
+          (cutOccFrom ?? item.from ?? DateTime.now()).toLocal();
       final Duration duration = (item.from != null && item.to != null)
           ? item.to!.difference(item.from!)
           : const Duration(hours: 1);
@@ -1035,22 +1136,73 @@ class _CalendarScreenState extends State<CalendarScreen>
               targetDateTime.minute,
             );
       final DateTime newTo = newFrom.add(duration);
-      final TaskItem pasted = item.copyWith(
-        id: IdGenerator.generate('${item.title}_kopya', date: newFrom),
-        from: newFrom,
-        to: newTo,
-        isCompleted: false,
-        clearCompletedDate: true,
-        clearRecurrenceRule: true,
-        clearRecurrenceExceptionDates: true,
-        createdAt: DateTime.now(),
-      );
-      appState.addTask(pasted);
       final String timeStr =
           '${newFrom.day}.${newFrom.month}.${newFrom.year} ${newFrom.hour.toString().padLeft(2, '0')}:${newFrom.minute.toString().padLeft(2, '0')}';
-      _showUndoSnackBar('"${item.title}" ($timeStr) yapıştırıldı', () {
-        appState.deleteTask(pasted.id);
-      });
+
+      if (wasCut) {
+        final TaskItem currentTask =
+            appState.tasks.where((t) => t.id == item.id).firstOrNull ?? item;
+        final bool isRecurring =
+            currentTask.recurrenceRule != null &&
+            currentTask.recurrenceRule!.isNotEmpty;
+        if (isRecurring) {
+          final TaskItem previousParent = currentTask;
+          final DateTime parentBaseStart = (currentTask.from ?? baseFrom).toLocal();
+          final DateTime occLocal = baseFrom.toLocal();
+          final DateTime exceptionDate = DateTime(
+            occLocal.year,
+            occLocal.month,
+            occLocal.day,
+            parentBaseStart.hour,
+            parentBaseStart.minute,
+          );
+          final List<DateTime> updatedExceptions = List<DateTime>.from(
+            currentTask.recurrenceExceptionDates ?? [],
+          )..add(exceptionDate);
+          appState.updateTask(
+            currentTask.copyWith(recurrenceExceptionDates: updatedExceptions),
+          );
+          final TaskItem detachedClone = currentTask.copyWith(
+            id: IdGenerator.generate('${currentTask.title}_tasindi', date: newFrom),
+            from: newFrom,
+            to: newTo,
+            clearRecurrenceRule: true,
+            clearRecurrenceExceptionDates: true,
+            createdAt: DateTime.now(),
+          );
+          appState.addTask(detachedClone);
+          _showUndoSnackBar('"${currentTask.title}" ($timeStr) taşındı', () {
+            appState.deleteTask(detachedClone.id);
+            appState.updateTask(previousParent);
+          });
+        } else {
+          final TaskItem previousTask = currentTask;
+          appState.updateTask(currentTask.copyWith(from: newFrom, to: newTo));
+          _showUndoSnackBar('"${currentTask.title}" ($timeStr) taşındı', () {
+            appState.updateTask(previousTask);
+          });
+        }
+        setState(() {
+          _copiedItem = null;
+          _copiedOccurrenceFrom = null;
+          _isCutMode = false;
+        });
+      } else {
+        final TaskItem pasted = item.copyWith(
+          id: IdGenerator.generate('${item.title}_kopya', date: newFrom),
+          from: newFrom,
+          to: newTo,
+          isCompleted: false,
+          clearCompletedDate: true,
+          clearRecurrenceRule: true,
+          clearRecurrenceExceptionDates: true,
+          createdAt: DateTime.now(),
+        );
+        appState.addTask(pasted);
+        _showUndoSnackBar('"${item.title}" ($timeStr) yapıştırıldı', () {
+          appState.deleteTask(pasted.id);
+        });
+      }
     }
   }
 
@@ -1211,7 +1363,34 @@ class _CalendarScreenState extends State<CalendarScreen>
         setState(() {
           _copiedItem = null;
           _copiedOccurrenceFrom = null;
+          _isCutMode = false;
         });
+        return true;
+      }
+      return false;
+    }
+
+    final bool isKeyC =
+        event.logicalKey == LogicalKeyboardKey.keyC ||
+        event.physicalKey == PhysicalKeyboardKey.keyC;
+    final bool isKeyX =
+        event.logicalKey == LogicalKeyboardKey.keyX ||
+        event.physicalKey == PhysicalKeyboardKey.keyX;
+    final bool isKeyV =
+        event.logicalKey == LogicalKeyboardKey.keyV ||
+        event.physicalKey == PhysicalKeyboardKey.keyV;
+
+    if (isCtrlOrMeta && (isKeyC || isKeyX)) {
+      final (targetItem, targetOccFrom) = _resolveSelectedClipboardTarget(
+        appState,
+      );
+      if (targetItem != null) {
+        _copyItemToClipboard(
+          targetItem,
+          targetOccFrom,
+          isCut: isKeyX,
+          clearHover: false,
+        );
         return true;
       }
       return false;
@@ -1241,9 +1420,8 @@ class _CalendarScreenState extends State<CalendarScreen>
       return false;
     }
 
-    if (isCtrlOrMeta && event.logicalKey == LogicalKeyboardKey.keyV) {
+    if (isCtrlOrMeta && isKeyV) {
       if (_copiedItem != null) {
-        final appState = Provider.of<AppState>(context, listen: false);
         final DateTime target =
             _lastHoveredDateTime ??
             appState.calendarController.selectedDate ??
@@ -2919,6 +3097,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             setState(() {
               _copiedItem = null;
               _copiedOccurrenceFrom = null;
+              _isCutMode = false;
               _manipulatedCardId = null;
               _manipulatedCardFrom = null;
               _isDraftActive = false;
@@ -4147,12 +4326,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     title = appointment.isSkipped
                                         ? '📊 ${proj.title}: Pas ${appState.getPasCount(proj.id, appointment.sessionDate)}'
                                         : (() {
-                                            final base = proj.evaluationType == 'PERCENTAGE'
-                                                ? (appointment.performancePercent != null
-                                                    ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
-                                                    : (appointment.score > 0
-                                                        ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
-                                                        : '📊 ${proj.title}'))
+                                            final base =
+                                                proj.evaluationType ==
+                                                    'PERCENTAGE'
+                                                ? (appointment.performancePercent !=
+                                                          null
+                                                      ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
+                                                      : (appointment.score > 0
+                                                            ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
+                                                            : '📊 ${proj.title}'))
                                                 : '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan';
                                             if (appointment.isFailedByLimit) {
                                               return '$base (Pas ${appState.getPasCount(proj.id, appointment.sessionDate)})';
@@ -6216,6 +6398,9 @@ class _CalendarScreenState extends State<CalendarScreen>
         appState.calendarView == CalendarView.day ||
         appState.calendarView == CalendarView.week;
 
+    final bool isMac = defaultTargetPlatform == TargetPlatform.macOS;
+    final String pasteShortcut = isMac ? '⌘V' : 'Ctrl+V';
+
     return Positioned(
       left: 12,
       right: 12,
@@ -6223,13 +6408,13 @@ class _CalendarScreenState extends State<CalendarScreen>
       child: Material(
         elevation: 6,
         borderRadius: BorderRadius.circular(12),
-        color: Colors.teal.shade900,
+        color: _isCutMode ? Colors.deepOrange.shade900 : Colors.teal.shade900,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              const Icon(
-                Icons.content_paste_go,
+              Icon(
+                _isCutMode ? Icons.content_cut : Icons.content_paste_go,
                 color: Colors.amberAccent,
                 size: 20,
               ),
@@ -6240,7 +6425,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '"$title" kopyalandı',
+                      _isCutMode ? '"$title" kesildi' : '"$title" kopyalandı',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -6252,9 +6437,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                     Text(
                       isDayOrWeek
                           ? (_pasteUseOriginalTime
-                                ? 'Tıkladığınız güne kendi saatiyle ($origTimeStr) yapıştırılır'
-                                : 'Takvimde tıkladığınız gün ve saate yapıştırılır (Ctrl+V)')
-                          : 'Takvimde yapıştırmak istediğiniz güne tıklayın',
+                                ? (_isCutMode
+                                      ? 'Tıkladığınız güne kendi saatiyle ($origTimeStr) taşınır ($pasteShortcut)'
+                                      : 'Tıkladığınız güne kendi saatiyle ($origTimeStr) yapıştırılır ($pasteShortcut)')
+                                : (_isCutMode
+                                      ? 'Takvimde tıkladığınız veya üzerine geldiğiniz saate taşınır ($pasteShortcut)'
+                                      : 'Takvimde tıkladığınız veya üzerine geldiğiniz saate yapıştırılır ($pasteShortcut)'))
+                          : (_isCutMode
+                                ? 'Takvimde taşımak istediğiniz güne tıklayın ($pasteShortcut)'
+                                : 'Takvimde yapıştırmak istediğiniz güne tıklayın ($pasteShortcut)'),
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 10.5,
@@ -6312,6 +6503,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   setState(() {
                     _copiedItem = null;
                     _copiedOccurrenceFrom = null;
+                    _isCutMode = false;
                   });
                 },
               ),
@@ -6810,7 +7002,8 @@ class _CalendarScreenState extends State<CalendarScreen>
     }
 
     final bool shouldResetFields = !_isDraftActive || forceNewReset;
-    final bool nextIsTask = isTask ?? (shouldResetFields ? false : _draftIsTask);
+    final bool nextIsTask =
+        isTask ?? (shouldResetFields ? false : _draftIsTask);
     final String defaultTag = nextIsTask
         ? (appState.taskTags.contains('Yapılacaklar')
               ? 'Yapılacaklar'
@@ -6896,11 +7089,8 @@ class _CalendarScreenState extends State<CalendarScreen>
         final double viewTop = pos.pixels;
         final double viewBottom = pos.pixels + pos.viewportDimension;
         if (draftBottomPx + 24.0 > viewBottom) {
-          final double target =
-              (draftBottomPx + 28.0 - pos.viewportDimension).clamp(
-                pos.minScrollExtent,
-                pos.maxScrollExtent,
-              );
+          final double target = (draftBottomPx + 28.0 - pos.viewportDimension)
+              .clamp(pos.minScrollExtent, pos.maxScrollExtent);
           pos.jumpTo(target);
         } else if (draftTopPx - 16.0 < viewTop) {
           final double target = (draftTopPx - 20.0).clamp(
@@ -6929,14 +7119,13 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     // 2. Tüm gün paneline tıklandıysa ilgili günün tarihini döndür
     if (details.targetElement == CalendarElement.allDayPanel) {
-      final d =
-          (appState.calendarView == CalendarView.day)
-              ? (appState.calendarController.displayDate ??
-                    details.date ??
-                    DateTime.now())
-              : (details.date ??
-                    appState.calendarController.displayDate ??
-                    DateTime.now());
+      final d = (appState.calendarView == CalendarView.day)
+          ? (appState.calendarController.displayDate ??
+                details.date ??
+                DateTime.now())
+          : (details.date ??
+                appState.calendarController.displayDate ??
+                DateTime.now());
       return DateTime(d.year, d.month, d.day, 9, 0);
     }
 
@@ -6968,18 +7157,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                       (gridPos.dy / _lastActiveIntervalHeight) * 60.0)
                   .floor();
           final int snappedHour = (rawMinutes ~/ 60).clamp(0, 23);
-          return DateTime(
-            day.year,
-            day.month,
-            day.day,
-            snappedHour,
-            0,
-          );
+          return DateTime(day.year, day.month, day.day, snappedHour, 0);
         }
       }
 
       if (_lastPointerLocalPos != null) {
-        final calDetails = appState.calendarController.getCalendarDetailsAtOffset
+        final calDetails = appState
+            .calendarController
+            .getCalendarDetailsAtOffset
             ?.call(_lastPointerLocalPos!);
         if (calDetails?.date != null) {
           return calDetails!.date;
@@ -7116,7 +7301,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       } else if (!_draftIsTask) {
         _draftTag = rule.linkedTag!;
       }
-      final subMap = _draftIsTask ? appState.taskSubTags : appState.eventSubTags;
+      final subMap = _draftIsTask
+          ? appState.taskSubTags
+          : appState.eventSubTags;
       final subs = subMap[_draftTag] ?? const [];
       if (rule.linkedSubTag != null && subs.contains(rule.linkedSubTag!)) {
         _draftSubTag = rule.linkedSubTag;
@@ -7365,9 +7552,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(
-            top: BorderSide(color: accentColor, width: 2.5),
-          ),
+          border: Border(top: BorderSide(color: accentColor, width: 2.5)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.18),
@@ -7384,7 +7569,9 @@ class _CalendarScreenState extends State<CalendarScreen>
               onTap: () {
                 setState(() {
                   _draftSheetExpanded = !_draftSheetExpanded;
-                  _draftSheetHeight = _draftSheetExpanded ? maxHeight : minHeight;
+                  _draftSheetHeight = _draftSheetExpanded
+                      ? maxHeight
+                      : minHeight;
                 });
               },
               onVerticalDragUpdate: (details) {
@@ -7437,231 +7624,229 @@ class _CalendarScreenState extends State<CalendarScreen>
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 2, 10, 4),
               child: Row(
+                children: [
+                  // Etkinlik / Görev Seçici
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.grey.shade800
+                          : Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Etkinlik / Görev Seçici
-                        Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.grey.shade800
-                                : Colors.grey.shade200,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () {
-                                  if (_draftIsTask) {
-                                    final nextTag =
-                                        appState.eventTags.contains('Genel')
-                                        ? 'Genel'
-                                        : (appState.eventTags.isNotEmpty
-                                              ? appState.eventTags.first
-                                              : 'Genel');
-                                    setState(() {
-                                      _draftIsTask = false;
-                                      _draftTag = nextTag;
-                                      _draftSubTag = null;
-                                      _draftColorValue =
-                                          appState.getEventTagColor(nextTag) ??
-                                          0xFF2196F3;
-                                    });
-                                  }
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: !_draftIsTask
-                                        ? Colors.blue
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.event,
-                                        size: 14,
-                                        color: !_draftIsTask
-                                            ? Colors.white
-                                            : (isDark
-                                                  ? Colors.white70
-                                                  : Colors.black54),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Etkinlik',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: !_draftIsTask
-                                              ? Colors.white
-                                              : (isDark
-                                                    ? Colors.white70
-                                                    : Colors.black54),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () {
-                                  if (!_draftIsTask) {
-                                    final nextTag =
-                                        appState.taskTags.contains(
-                                          'Yapılacaklar',
-                                        )
-                                        ? 'Yapılacaklar'
-                                        : (appState.taskTags.isNotEmpty
-                                              ? appState.taskTags.first
-                                              : 'Yapılacaklar');
-                                    setState(() {
-                                      _draftIsTask = true;
-                                      _draftTag = nextTag;
-                                      _draftSubTag = null;
-                                      _draftColorValue =
-                                          appState.getTaskTagColor(nextTag) ??
-                                          0xFF4CAF50;
-                                    });
-                                  }
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _draftIsTask
-                                        ? Colors.green.shade600
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.task_alt,
-                                        size: 14,
-                                        color: _draftIsTask
-                                            ? Colors.white
-                                            : (isDark
-                                                  ? Colors.white70
-                                                  : Colors.black54),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Görev',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: _draftIsTask
-                                              ? Colors.white
-                                              : (isDark
-                                                    ? Colors.white70
-                                                    : Colors.black54),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        // Detayları Yukarı Kaydır / Aç Butonu
                         InkWell(
                           borderRadius: BorderRadius.circular(8),
                           onTap: () {
-                            setState(() {
-                              _draftSheetExpanded = !_draftSheetExpanded;
-                              _draftSheetHeight = _draftSheetExpanded
-                                  ? maxHeight
-                                  : minHeight;
-                            });
+                            if (_draftIsTask) {
+                              final nextTag =
+                                  appState.eventTags.contains('Genel')
+                                  ? 'Genel'
+                                  : (appState.eventTags.isNotEmpty
+                                        ? appState.eventTags.first
+                                        : 'Genel');
+                              setState(() {
+                                _draftIsTask = false;
+                                _draftTag = nextTag;
+                                _draftSubTag = null;
+                                _draftColorValue =
+                                    appState.getEventTagColor(nextTag) ??
+                                    0xFF2196F3;
+                              });
+                            }
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
+                              horizontal: 10,
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: accentColor.withValues(alpha: 0.12),
+                              color: !_draftIsTask
+                                  ? Colors.blue
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  _draftSheetExpanded
-                                      ? Icons.keyboard_arrow_down
-                                      : Icons.keyboard_arrow_up,
-                                  size: 16,
-                                  color: accentColor,
+                                  Icons.event,
+                                  size: 14,
+                                  color: !_draftIsTask
+                                      ? Colors.white
+                                      : (isDark
+                                            ? Colors.white70
+                                            : Colors.black54),
                                 ),
+                                const SizedBox(width: 4),
                                 Text(
-                                  _draftSheetExpanded ? 'Küçült' : 'Detaylar',
+                                  'Etkinlik',
                                   style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: accentColor,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: !_draftIsTask
+                                        ? Colors.white
+                                        : (isDark
+                                              ? Colors.white70
+                                              : Colors.black54),
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        const Spacer(),
-                        // Kaydet Butonu
-                        ElevatedButton.icon(
-                          onPressed: () => _saveInteractiveDraft(appState),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _draftIsTask
-                                ? Colors.green.shade600
-                                : Colors.blue,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            visualDensity: VisualDensity.compact,
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            if (!_draftIsTask) {
+                              final nextTag =
+                                  appState.taskTags.contains('Yapılacaklar')
+                                  ? 'Yapılacaklar'
+                                  : (appState.taskTags.isNotEmpty
+                                        ? appState.taskTags.first
+                                        : 'Yapılacaklar');
+                              setState(() {
+                                _draftIsTask = true;
+                                _draftTag = nextTag;
+                                _draftSubTag = null;
+                                _draftColorValue =
+                                    appState.getTaskTagColor(nextTag) ??
+                                    0xFF4CAF50;
+                              });
+                            }
+                          },
+                          child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
+                              horizontal: 10,
+                              vertical: 5,
                             ),
-                            shape: RoundedRectangleBorder(
+                            decoration: BoxDecoration(
+                              color: _draftIsTask
+                                  ? Colors.green.shade600
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
                             ),
-                          ),
-                          icon: const Icon(Icons.check, size: 16),
-                          label: const Text(
-                            'Kaydet',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.task_alt,
+                                  size: 14,
+                                  color: _draftIsTask
+                                      ? Colors.white
+                                      : (isDark
+                                            ? Colors.white70
+                                            : Colors.black54),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Görev',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: _draftIsTask
+                                        ? Colors.white
+                                        : (isDark
+                                              ? Colors.white70
+                                              : Colors.black54),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        // Kapat / İptal (İçine bir şey yazmadan kapatılırsa oluşmaz)
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          tooltip: 'Kapat / Vazgeç (Esc)',
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 30,
-                            minHeight: 30,
-                          ),
-                          onPressed: _cancelInteractiveDraft,
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  // Detayları Yukarı Kaydır / Aç Butonu
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      setState(() {
+                        _draftSheetExpanded = !_draftSheetExpanded;
+                        _draftSheetHeight = _draftSheetExpanded
+                            ? maxHeight
+                            : minHeight;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _draftSheetExpanded
+                                ? Icons.keyboard_arrow_down
+                                : Icons.keyboard_arrow_up,
+                            size: 16,
+                            color: accentColor,
+                          ),
+                          Text(
+                            _draftSheetExpanded ? 'Küçült' : 'Detaylar',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: accentColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  // Kaydet Butonu
+                  ElevatedButton.icon(
+                    onPressed: () => _saveInteractiveDraft(appState),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _draftIsTask
+                          ? Colors.green.shade600
+                          : Colors.blue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: const Icon(Icons.check, size: 16),
+                    label: const Text(
+                      'Kaydet',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // Kapat / İptal (İçine bir şey yazmadan kapatılırsa oluşmaz)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20),
+                    tooltip: 'Kapat / Vazgeç (Esc)',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 30,
+                      minHeight: 30,
+                    ),
+                    onPressed: _cancelInteractiveDraft,
+                  ),
+                ],
+              ),
+            ),
 
             // ── 2. SATIR: Başlık Adı Alanı ──
             Padding(
@@ -7693,7 +7878,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                       color: isDark ? Colors.white38 : Colors.black38,
                     ),
                     prefixIcon: Icon(
-                      _draftIsTask ? Icons.check_circle_outline : Icons.edit_calendar,
+                      _draftIsTask
+                          ? Icons.check_circle_outline
+                          : Icons.edit_calendar,
                       size: 18,
                       color: accentColor,
                     ),
@@ -7974,9 +8161,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white10
-                              : Colors.grey.shade200,
+                          color: isDark ? Colors.white10 : Colors.grey.shade200,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -8154,7 +8339,9 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       // 2. Kategori (Etkinlik vs Görev'e göre farklı liste)
                       Text(
-                        _draftIsTask ? 'Görev Kategorisi' : 'Etkinlik Kategorisi',
+                        _draftIsTask
+                            ? 'Görev Kategorisi'
+                            : 'Etkinlik Kategorisi',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -8265,9 +8452,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       selected: _draftImportance == 0,
                                       visualDensity: VisualDensity.compact,
-                                      onSelected: (_) => setState(
-                                        () => _draftImportance = 0,
-                                      ),
+                                      onSelected: (_) =>
+                                          setState(() => _draftImportance = 0),
                                     ),
                                     ChoiceChip(
                                       label: const Text(
@@ -8276,9 +8462,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       selected: _draftImportance == 1,
                                       visualDensity: VisualDensity.compact,
-                                      onSelected: (_) => setState(
-                                        () => _draftImportance = 1,
-                                      ),
+                                      onSelected: (_) =>
+                                          setState(() => _draftImportance = 1),
                                     ),
                                     ChoiceChip(
                                       label: const Text(
@@ -8287,9 +8472,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       selected: _draftImportance == 2,
                                       visualDensity: VisualDensity.compact,
-                                      onSelected: (_) => setState(
-                                        () => _draftImportance = 2,
-                                      ),
+                                      onSelected: (_) =>
+                                          setState(() => _draftImportance = 2),
                                     ),
                                   ],
                                 ),
@@ -8310,7 +8494,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 ),
                                 const SizedBox(height: 6),
                                 DropdownButtonFormField<String?>(
-                                  value: activeProjects.any(
+                                  initialValue:
+                                      activeProjects.any(
                                         (p) => p.id == _draftProjectId,
                                       )
                                       ? _draftProjectId
@@ -8588,7 +8773,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                         const SizedBox(height: 4),
                         DropdownButtonFormField<String?>(
-                          value: appState.tasks.any(
+                          initialValue:
+                              appState.tasks.any(
                                 (t) => t.id == _draftSuperTaskId,
                               )
                               ? _draftSuperTaskId
@@ -8843,10 +9029,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     return result;
   }
 
-  String _computeDataSourceSignature(
-    List<dynamic> items,
-    CalendarView view,
-  ) {
+  String _computeDataSourceSignature(List<dynamic> items, CalendarView view) {
     final StringBuffer buf = StringBuffer()
       ..write(view.index)
       ..write('#')
@@ -9020,216 +9203,996 @@ class _CalendarScreenState extends State<CalendarScreen>
                   final remainingEvents = 0;
                   final remainingTasks = 0;
 
-              return SafeArea(
-                child: Container(
-                  padding: EdgeInsets.only(
-                    left: 16,
-                    right: 16,
-                    top: 16,
-                    bottom: MediaQuery.of(context).padding.bottom + 16,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${date.day}/${date.month}/${date.year} Tüm Gün Planları',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
+                  return SafeArea(
+                    child: Container(
+                      padding: EdgeInsets.only(
+                        left: 16,
+                        right: 16,
+                        top: 16,
+                        bottom: MediaQuery.of(context).padding.bottom + 16,
                       ),
-                      const SizedBox(height: 16),
-                      Expanded(
-                        child: displayItems.isEmpty
-                            ? const Center(child: Text('Plan yok'))
-                            : Scrollbar(
-                                thumbVisibility: true,
-                                child: ListView.builder(
-                                  itemCount: displayItems.length,
-                                  itemBuilder: (context, index) {
-                                    final item = displayItems[index];
-                                    if (item is Event) {
-                                      return Card(
-                                        elevation: 0,
-                                        margin: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          side: BorderSide(
-                                            color: Colors.grey.shade200,
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12.0),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${date.day}/${date.month}/${date.year} Tüm Gün Planları',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Expanded(
+                            child: displayItems.isEmpty
+                                ? const Center(child: Text('Plan yok'))
+                                : Scrollbar(
+                                    thumbVisibility: true,
+                                    child: ListView.builder(
+                                      itemCount: displayItems.length,
+                                      itemBuilder: (context, index) {
+                                        final item = displayItems[index];
+                                        if (item is Event) {
+                                          return Card(
+                                            elevation: 0,
+                                            margin: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              side: BorderSide(
+                                                color: Colors.grey.shade200,
+                                                width: 1,
+                                              ),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(
+                                                12.0,
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
                                                 children: [
+                                                  Row(
+                                                    children: [
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                              left: 4.0,
+                                                              right: 8.0,
+                                                            ),
+                                                        child: Icon(
+                                                          Icons.event,
+                                                          color: Color(
+                                                            item.colorValue,
+                                                          ),
+                                                          size: 20,
+                                                        ),
+                                                      ),
+                                                      Expanded(
+                                                        child:
+                                                            _buildSheetItemSubtitle(
+                                                              item,
+                                                              appState,
+                                                            ) ??
+                                                            const SizedBox.shrink(),
+                                                      ),
+                                                      IconButton(
+                                                        icon: Icon(
+                                                          item.isHidden
+                                                              ? Icons.visibility
+                                                              : Icons
+                                                                    .visibility_off,
+                                                          size: 20,
+                                                          color: Colors.orange,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          appState.hideEvent(
+                                                            item.id,
+                                                            !item.isHidden,
+                                                          );
+                                                          _showUndoSnackBar(
+                                                            item.isHidden
+                                                                ? '"${item.title}" gösterildi'
+                                                                : '"${item.title}" gizlendi',
+                                                            () {
+                                                              appState.hideEvent(
+                                                                item.id,
+                                                                item.isHidden,
+                                                              );
+                                                            },
+                                                          );
+                                                        },
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.edit,
+                                                          size: 20,
+                                                          color:
+                                                              Colors.blueGrey,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          final originalItem =
+                                                              _getOriginalItem(
+                                                                item,
+                                                                appState,
+                                                              );
+                                                          final hasRecurrence =
+                                                              originalItem
+                                                                      .recurrenceRule !=
+                                                                  null &&
+                                                              originalItem
+                                                                  .recurrenceRule!
+                                                                  .isNotEmpty;
+                                                          if (hasRecurrence) {
+                                                            _handleRecurringAction(
+                                                              context,
+                                                              originalItem,
+                                                              date,
+                                                              false,
+                                                            );
+                                                          } else {
+                                                            _pushRouteWithSnapshotUndo(
+                                                              appState:
+                                                                  appState,
+                                                              actionLabel:
+                                                                  '"${originalItem.title}" düzenlendi',
+                                                              builder: (context) =>
+                                                                  EventFormScreen(
+                                                                    existingEvent:
+                                                                        originalItem,
+                                                                  ),
+                                                            );
+                                                          }
+                                                        },
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.delete,
+                                                          size: 20,
+                                                          color: Colors.red,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          final originalItem =
+                                                              _getOriginalItem(
+                                                                item,
+                                                                appState,
+                                                              );
+                                                          final hasRecurrence =
+                                                              originalItem
+                                                                      .recurrenceRule !=
+                                                                  null &&
+                                                              originalItem
+                                                                  .recurrenceRule!
+                                                                  .isNotEmpty;
+                                                          if (hasRecurrence) {
+                                                            _handleRecurringAction(
+                                                              context,
+                                                              originalItem,
+                                                              date,
+                                                              true,
+                                                            );
+                                                          } else {
+                                                            final deleted =
+                                                                originalItem;
+                                                            appState
+                                                                .deleteEvent(
+                                                                  originalItem
+                                                                      .id,
+                                                                );
+                                                            _showUndoSnackBar(
+                                                              '"${deleted.title}" silindi',
+                                                              () {
+                                                                appState
+                                                                    .addEvent(
+                                                                      deleted,
+                                                                    );
+                                                              },
+                                                            );
+                                                          }
+                                                        },
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 8),
                                                   Padding(
                                                     padding:
                                                         const EdgeInsets.only(
                                                           left: 4.0,
-                                                          right: 8.0,
                                                         ),
-                                                    child: Icon(
-                                                      Icons.event,
-                                                      color: Color(
-                                                        item.colorValue,
-                                                      ),
-                                                      size: 20,
-                                                    ),
-                                                  ),
-                                                  Expanded(
-                                                    child:
-                                                        _buildSheetItemSubtitle(
-                                                          item,
-                                                          appState,
-                                                        ) ??
-                                                        const SizedBox.shrink(),
-                                                  ),
-                                                  IconButton(
-                                                    icon: Icon(
-                                                      item.isHidden
-                                                          ? Icons.visibility
-                                                          : Icons
-                                                                .visibility_off,
-                                                      size: 20,
-                                                      color: Colors.orange,
-                                                    ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      appState.hideEvent(
-                                                        item.id,
-                                                        !item.isHidden,
-                                                      );
-                                                      _showUndoSnackBar(
-                                                        item.isHidden
-                                                            ? '"${item.title}" gösterildi'
-                                                            : '"${item.title}" gizlendi',
-                                                        () {
-                                                          appState.hideEvent(
-                                                            item.id,
-                                                            item.isHidden,
-                                                          );
-                                                        },
-                                                      );
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(
-                                                      Icons.edit,
-                                                      size: 20,
-                                                      color: Colors.blueGrey,
-                                                    ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      final originalItem =
-                                                          _getOriginalItem(
-                                                            item,
-                                                            appState,
-                                                          );
-                                                      final hasRecurrence =
-                                                          originalItem
-                                                                  .recurrenceRule !=
-                                                              null &&
-                                                          originalItem
-                                                              .recurrenceRule!
-                                                              .isNotEmpty;
-                                                      if (hasRecurrence) {
-                                                        _handleRecurringAction(
-                                                          context,
-                                                          originalItem,
-                                                          date,
-                                                          false,
-                                                        );
-                                                      } else {
-                                                        _pushRouteWithSnapshotUndo(
-                                                          appState: appState,
-                                                          actionLabel:
-                                                              '"${originalItem.title}" düzenlendi',
-                                                          builder: (context) =>
-                                                              EventFormScreen(
-                                                                existingEvent:
-                                                                    originalItem,
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          item.title,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                                fontSize: 15,
                                                               ),
-                                                        );
-                                                      }
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(
-                                                      Icons.delete,
-                                                      size: 20,
-                                                      color: Colors.red,
+                                                        ),
+                                                        if (item
+                                                            .description
+                                                            .isNotEmpty) ...[
+                                                          const SizedBox(
+                                                            height: 4,
+                                                          ),
+                                                          Text(
+                                                            item.description,
+                                                            style: TextStyle(
+                                                              fontSize: 13,
+                                                              color: Colors
+                                                                  .grey
+                                                                  .shade600,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ],
                                                     ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      final originalItem =
-                                                          _getOriginalItem(
-                                                            item,
-                                                            appState,
-                                                          );
-                                                      final hasRecurrence =
-                                                          originalItem
-                                                                  .recurrenceRule !=
-                                                              null &&
-                                                          originalItem
-                                                              .recurrenceRule!
-                                                              .isNotEmpty;
-                                                      if (hasRecurrence) {
-                                                        _handleRecurringAction(
-                                                          context,
-                                                          originalItem,
-                                                          date,
-                                                          true,
-                                                        );
-                                                      } else {
-                                                        final deleted =
-                                                            originalItem;
-                                                        appState.deleteEvent(
-                                                          originalItem.id,
-                                                        );
-                                                        _showUndoSnackBar(
-                                                          '"${deleted.title}" silindi',
-                                                          () {
-                                                            appState.addEvent(
-                                                              deleted,
-                                                            );
-                                                          },
-                                                        );
-                                                      }
-                                                    },
                                                   ),
                                                 ],
                                               ),
-                                              const SizedBox(height: 8),
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  left: 4.0,
-                                                ),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      item.title,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 15,
+                                            ),
+                                          );
+                                        } else if (item is TaskItem) {
+                                          final bool isAnimating =
+                                              animatingTaskIds.contains(
+                                                item.id,
+                                              );
+                                          final bool effectiveCompleted =
+                                              isAnimating
+                                              ? (animatingTargetState[item
+                                                        .id] ??
+                                                    !item.isCompleted)
+                                              : item.isCompleted;
+                                          final bool isDarkSheet =
+                                              Theme.of(context).brightness ==
+                                              Brightness.dark;
+                                          final Color checkColor = Color(
+                                            item.colorValue,
+                                          );
+                                          final bool isOtherDayRetained =
+                                              sessionRetainedTaskIds.contains(
+                                                item.id,
+                                              ) &&
+                                              item.from != null &&
+                                              DateTime(
+                                                    item.from!.year,
+                                                    item.from!.month,
+                                                    item.from!.day,
+                                                  ) !=
+                                                  DateTime(
+                                                    date.year,
+                                                    date.month,
+                                                    date.day,
+                                                  );
+
+                                          return AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 450,
+                                            ),
+                                            curve: Curves.easeInOut,
+                                            margin: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  isAnimating &&
+                                                      effectiveCompleted
+                                                  ? (isDarkSheet
+                                                        ? Colors.green.shade900
+                                                              .withValues(
+                                                                alpha: 0.35,
+                                                              )
+                                                        : Colors.green.shade50)
+                                                  : (effectiveCompleted
+                                                        ? (isDarkSheet
+                                                              ? Colors
+                                                                    .grey
+                                                                    .shade900
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.55,
+                                                                    )
+                                                              : Colors
+                                                                    .grey
+                                                                    .shade100)
+                                                        : Theme.of(
+                                                            context,
+                                                          ).cardColor),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color:
+                                                    isAnimating &&
+                                                        effectiveCompleted
+                                                    ? Colors.green.shade400
+                                                    : (isDarkSheet
+                                                          ? Colors.grey.shade800
+                                                          : Colors
+                                                                .grey
+                                                                .shade200),
+                                                width:
+                                                    isAnimating &&
+                                                        effectiveCompleted
+                                                    ? 1.5
+                                                    : 1,
+                                              ),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(
+                                                12.0,
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      GestureDetector(
+                                                        behavior:
+                                                            HitTestBehavior
+                                                                .opaque,
+                                                        onTap: () async {
+                                                          if (animatingTaskIds
+                                                              .contains(
+                                                                item.id,
+                                                              )) {
+                                                            return;
+                                                          }
+                                                          final bool
+                                                          targetDone =
+                                                              !item.isCompleted;
+                                                          sheetSetState(() {
+                                                            animatingTaskIds
+                                                                .add(item.id);
+                                                            animatingTargetState[item
+                                                                    .id] =
+                                                                targetDone;
+                                                          });
+                                                          await Future.delayed(
+                                                            Duration(
+                                                              milliseconds:
+                                                                  targetDone
+                                                                  ? 900
+                                                                  : 650,
+                                                            ),
+                                                          );
+                                                          if (!sheetContext
+                                                              .mounted) {
+                                                            return;
+                                                          }
+                                                          final String?
+                                                          affectedId = appState
+                                                              .toggleTaskCompletion(
+                                                                item.id,
+                                                              );
+                                                          sheetSetState(() {
+                                                            animatingTaskIds
+                                                                .remove(
+                                                                  item.id,
+                                                                );
+                                                            animatingTargetState
+                                                                .remove(
+                                                                  item.id,
+                                                                );
+                                                            if (affectedId !=
+                                                                null) {
+                                                              sessionRetainedTaskIds
+                                                                  .add(
+                                                                    affectedId,
+                                                                  );
+                                                            }
+                                                          });
+                                                        },
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.only(
+                                                                right: 10.0,
+                                                                top: 2.0,
+                                                                bottom: 2.0,
+                                                              ),
+                                                          child: AnimatedContainer(
+                                                            duration:
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      380,
+                                                                ),
+                                                            curve: Curves
+                                                                .easeInOut,
+                                                            width: 22,
+                                                            height: 22,
+                                                            decoration: BoxDecoration(
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    5,
+                                                                  ),
+                                                              color:
+                                                                  effectiveCompleted
+                                                                  ? checkColor
+                                                                  : Colors
+                                                                        .transparent,
+                                                              border: Border.all(
+                                                                color:
+                                                                    effectiveCompleted
+                                                                    ? checkColor
+                                                                    : Colors
+                                                                          .grey
+                                                                          .shade500,
+                                                                width: 2,
+                                                              ),
+                                                            ),
+                                                            child: AnimatedScale(
+                                                              scale:
+                                                                  effectiveCompleted
+                                                                  ? 1.0
+                                                                  : 0.0,
+                                                              duration:
+                                                                  const Duration(
+                                                                    milliseconds:
+                                                                        350,
+                                                                  ),
+                                                              curve: Curves
+                                                                  .easeOutBack,
+                                                              child: const Icon(
+                                                                Icons.check,
+                                                                size: 15,
+                                                                color: Colors
+                                                                    .white,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Expanded(
+                                                        child:
+                                                            _buildSheetItemSubtitle(
+                                                              item,
+                                                              appState,
+                                                            ) ??
+                                                            const SizedBox.shrink(),
+                                                      ),
+                                                      if (isAnimating &&
+                                                          effectiveCompleted)
+                                                        Container(
+                                                          margin:
+                                                              const EdgeInsets.only(
+                                                                right: 4,
+                                                              ),
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 8,
+                                                                vertical: 3,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color: Colors
+                                                                .green
+                                                                .shade600,
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  10,
+                                                                ),
+                                                          ),
+                                                          child: const Text(
+                                                            'Yapıldı ✓',
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      if (!isAnimating &&
+                                                          isOtherDayRetained &&
+                                                          effectiveCompleted &&
+                                                          item.from != null)
+                                                        Container(
+                                                          margin:
+                                                              const EdgeInsets.only(
+                                                                right: 4,
+                                                              ),
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color: Colors
+                                                                .grey
+                                                                .shade300
+                                                                .withValues(
+                                                                  alpha:
+                                                                      isDarkSheet
+                                                                      ? 0.2
+                                                                      : 0.7,
+                                                                ),
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  8,
+                                                                ),
+                                                          ),
+                                                          child: Text(
+                                                            '${item.from!.day}.${item.from!.month}',
+                                                            style: TextStyle(
+                                                              fontSize: 10.5,
+                                                              color: isDarkSheet
+                                                                  ? Colors
+                                                                        .grey
+                                                                        .shade300
+                                                                  : Colors
+                                                                        .grey
+                                                                        .shade700,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      IconButton(
+                                                        icon: Icon(
+                                                          item.isHidden
+                                                              ? Icons.visibility
+                                                              : Icons
+                                                                    .visibility_off,
+                                                          size: 20,
+                                                          color: Colors.orange,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          appState.hideTask(
+                                                            item.id,
+                                                            !item.isHidden,
+                                                          );
+                                                          _showUndoSnackBar(
+                                                            item.isHidden
+                                                                ? '"${item.title}" gösterildi'
+                                                                : '"${item.title}" gizlendi',
+                                                            () {
+                                                              appState.hideTask(
+                                                                item.id,
+                                                                item.isHidden,
+                                                              );
+                                                            },
+                                                          );
+                                                        },
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.edit,
+                                                          size: 20,
+                                                          color:
+                                                              Colors.blueGrey,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          final originalItem =
+                                                              _getOriginalItem(
+                                                                item,
+                                                                appState,
+                                                              );
+                                                          final hasRecurrence =
+                                                              !originalItem
+                                                                  .isCompleted &&
+                                                              originalItem
+                                                                      .recurrenceRule !=
+                                                                  null &&
+                                                              originalItem
+                                                                  .recurrenceRule!
+                                                                  .isNotEmpty;
+                                                          if (hasRecurrence) {
+                                                            _handleRecurringAction(
+                                                              context,
+                                                              originalItem,
+                                                              date,
+                                                              false,
+                                                            );
+                                                          } else {
+                                                            _pushRouteWithSnapshotUndo(
+                                                              appState:
+                                                                  appState,
+                                                              actionLabel:
+                                                                  '"${originalItem.title}" düzenlendi',
+                                                              builder: (context) =>
+                                                                  TaskFormScreen(
+                                                                    existingTask:
+                                                                        originalItem,
+                                                                  ),
+                                                            );
+                                                          }
+                                                        },
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.delete,
+                                                          size: 20,
+                                                          color: Colors.red,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          final originalItem =
+                                                              _getOriginalItem(
+                                                                item,
+                                                                appState,
+                                                              );
+                                                          final hasRecurrence =
+                                                              !originalItem
+                                                                  .isCompleted &&
+                                                              originalItem
+                                                                      .recurrenceRule !=
+                                                                  null &&
+                                                              originalItem
+                                                                  .recurrenceRule!
+                                                                  .isNotEmpty;
+                                                          if (hasRecurrence) {
+                                                            _handleRecurringAction(
+                                                              context,
+                                                              originalItem,
+                                                              date,
+                                                              true,
+                                                            );
+                                                          } else {
+                                                            final deleted =
+                                                                originalItem;
+                                                            appState.deleteTask(
+                                                              originalItem.id,
+                                                            );
+                                                            _showUndoSnackBar(
+                                                              '"${deleted.title}" silindi',
+                                                              () {
+                                                                appState
+                                                                    .addTask(
+                                                                      deleted,
+                                                                    );
+                                                              },
+                                                            );
+                                                          }
+                                                        },
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          left: 4.0,
+                                                        ),
+                                                    child: AnimatedOpacity(
+                                                      duration: const Duration(
+                                                        milliseconds: 450,
+                                                      ),
+                                                      opacity:
+                                                          effectiveCompleted
+                                                          ? 0.58
+                                                          : 1.0,
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          AnimatedDefaultTextStyle(
+                                                            duration:
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      450,
+                                                                ),
+                                                            style: TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              fontSize: 15,
+                                                              color:
+                                                                  effectiveCompleted
+                                                                  ? Colors.grey
+                                                                  : (isDarkSheet
+                                                                        ? Colors
+                                                                              .white
+                                                                        : Colors
+                                                                              .black87),
+                                                              decoration:
+                                                                  effectiveCompleted
+                                                                  ? TextDecoration
+                                                                        .lineThrough
+                                                                  : TextDecoration
+                                                                        .none,
+                                                            ),
+                                                            child: Text(
+                                                              item.id.startsWith(
+                                                                    'rollover_',
+                                                                  )
+                                                                  ? (item.title.startsWith(
+                                                                          '⚠️',
+                                                                        )
+                                                                        ? item.title
+                                                                        : '⚠️ ${item.title}')
+                                                                  : item.title,
+                                                            ),
+                                                          ),
+                                                          if (item
+                                                              .details
+                                                              .isNotEmpty) ...[
+                                                            const SizedBox(
+                                                              height: 4,
+                                                            ),
+                                                            Text(
+                                                              item.details,
+                                                              style: TextStyle(
+                                                                fontSize: 13,
+                                                                color: Colors
+                                                                    .grey
+                                                                    .shade600,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ],
                                                       ),
                                                     ),
-                                                    if (item
-                                                        .description
-                                                        .isNotEmpty) ...[
-                                                      const SizedBox(height: 4),
-                                                      Text(
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        } else if (item is ProjectEvaluation) {
+                                          Project? linkedProject;
+                                          try {
+                                            linkedProject = appState.projects
+                                                .firstWhere(
+                                                  (p) => p.id == item.projectId,
+                                                );
+                                          } catch (_) {}
+                                          final titleText =
+                                              linkedProject != null
+                                              ? (item.isSkipped
+                                                    ? '📊 ${linkedProject.title}: Pas ${appState.getPasCount(linkedProject.id, item.sessionDate)}'
+                                                    : (linkedProject
+                                                                  .evaluationType ==
+                                                              'PERCENTAGE'
+                                                          ? (item.performancePercent !=
+                                                                    null
+                                                                ? '📊 ${linkedProject.title}: %${item.performancePercent!.toStringAsFixed(0)}'
+                                                                : (item.score >
+                                                                          0
+                                                                      ? '📊 ${linkedProject.title}: %${item.score.toStringAsFixed(0)}'
+                                                                      : '📊 ${linkedProject.title}'))
+                                                          : '📊 ${linkedProject.title}: ${item.score.toStringAsFixed(0)} Puan'))
+                                              : '📊 Değerlendirme';
+                                          final color = linkedProject != null
+                                              ? (item.isSkipped
+                                                    ? Colors.red.shade400
+                                                    : Color(
+                                                        linkedProject
+                                                            .colorValue,
+                                                      ))
+                                              : Colors.blue;
+                                          return ListTile(
+                                            leading: Icon(
+                                              Icons.bar_chart,
+                                              color: color,
+                                            ),
+                                            title: Text(titleText),
+                                            trailing: linkedProject != null
+                                                ? IconButton(
+                                                    icon: const Icon(
+                                                      Icons.edit,
+                                                      size: 20,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      _showProjectEvaluationDialog(
+                                                        context,
+                                                        linkedProject!,
+                                                        item.sessionDate,
+                                                      );
+                                                    },
+                                                  )
+                                                : null,
+                                            onTap: () {
+                                              Navigator.pop(context);
+                                              _showItemDetailsDialog(
+                                                context,
+                                                item,
+                                                tappedDate: date,
+                                              );
+                                            },
+                                          );
+                                        } else if (item is Serit) {
+                                          return Card(
+                                            elevation: 0,
+                                            margin: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              side: BorderSide(
+                                                color: Colors.grey.shade200,
+                                                width: 1,
+                                              ),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(
+                                                12.0,
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Checkbox(
+                                                        value: item.isCompleted,
+                                                        activeColor: Color(
+                                                          item.colorValue,
+                                                        ),
+                                                        onChanged: (bool? val) {
+                                                          appState.updateSerit(
+                                                            item.copyWith(
+                                                              isCompleted:
+                                                                  val ?? false,
+                                                            ),
+                                                          );
+                                                        },
+                                                      ),
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: [
+                                                            Text(
+                                                              'Katman: ${item.title}',
+                                                              style: TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                                fontSize: 15,
+                                                                decoration:
+                                                                    item.isCompleted
+                                                                    ? TextDecoration
+                                                                          .lineThrough
+                                                                    : null,
+                                                              ),
+                                                            ),
+                                                            Text(
+                                                              '${item.startDate.day}/${item.startDate.month}/${item.startDate.year} - ${item.endDate.day}/${item.endDate.month}/${item.endDate.year}',
+                                                              style:
+                                                                  const TextStyle(
+                                                                    fontSize:
+                                                                        11,
+                                                                    color: Colors
+                                                                        .grey,
+                                                                  ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      IconButton(
+                                                        icon: Icon(
+                                                          item.isVisible
+                                                              ? Icons.visibility
+                                                              : Icons
+                                                                    .visibility_off,
+                                                          size: 20,
+                                                          color: Colors.orange,
+                                                        ),
+                                                        onPressed: () {
+                                                          appState.updateSerit(
+                                                            item.copyWith(
+                                                              isVisible: !item
+                                                                  .isVisible,
+                                                            ),
+                                                          );
+                                                        },
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.edit,
+                                                          size: 20,
+                                                          color:
+                                                              Colors.blueGrey,
+                                                        ),
+                                                        onPressed: () {
+                                                          Navigator.pop(
+                                                            context,
+                                                          );
+                                                          AllTimelineScreen.showSeritFormDialog(
+                                                            context,
+                                                            appState,
+                                                            existingSerit: item,
+                                                          );
+                                                        },
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.delete,
+                                                          size: 20,
+                                                          color: Colors.red,
+                                                        ),
+                                                        onPressed: () {
+                                                          showDialog(
+                                                            context: context,
+                                                            builder: (context) => AlertDialog(
+                                                              title: const Text(
+                                                                'Şeriti Sil',
+                                                              ),
+                                                              content: const Text(
+                                                                'Bu şeriti silmek istediğinize emin misiniz?',
+                                                              ),
+                                                              actions: [
+                                                                TextButton(
+                                                                  onPressed: () =>
+                                                                      Navigator.pop(
+                                                                        context,
+                                                                      ),
+                                                                  child:
+                                                                      const Text(
+                                                                        'İptal',
+                                                                      ),
+                                                                ),
+                                                                ElevatedButton(
+                                                                  onPressed: () {
+                                                                    appState
+                                                                        .deleteSerit(
+                                                                          item.id,
+                                                                        );
+                                                                    Navigator.pop(
+                                                                      context,
+                                                                    ); // Close dialog
+                                                                    Navigator.pop(
+                                                                      context,
+                                                                    ); // Close bottom sheet
+                                                                  },
+                                                                  style: ElevatedButton.styleFrom(
+                                                                    backgroundColor:
+                                                                        Colors
+                                                                            .red,
+                                                                    foregroundColor:
+                                                                        Colors
+                                                                            .white,
+                                                                  ),
+                                                                  child:
+                                                                      const Text(
+                                                                        'Sil',
+                                                                      ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          );
+                                                        },
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  if (item
+                                                      .description
+                                                      .isNotEmpty) ...[
+                                                    const SizedBox(height: 4),
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            left: 48.0,
+                                                          ),
+                                                      child: Text(
                                                         item.description,
                                                         style: TextStyle(
                                                           fontSize: 13,
@@ -9238,759 +10201,57 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                               .shade600,
                                                         ),
                                                       ),
-                                                    ],
+                                                    ),
                                                   ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    } else if (item is TaskItem) {
-                                      final bool isAnimating =
-                                          animatingTaskIds.contains(item.id);
-                                      final bool effectiveCompleted = isAnimating
-                                          ? (animatingTargetState[item.id] ??
-                                                !item.isCompleted)
-                                          : item.isCompleted;
-                                      final bool isDarkSheet =
-                                          Theme.of(context).brightness ==
-                                          Brightness.dark;
-                                      final Color checkColor = Color(
-                                        item.colorValue,
-                                      );
-                                      final bool isOtherDayRetained =
-                                          sessionRetainedTaskIds.contains(
-                                            item.id,
-                                          ) &&
-                                          item.from != null &&
-                                          DateTime(
-                                                item.from!.year,
-                                                item.from!.month,
-                                                item.from!.day,
-                                              ) !=
-                                              DateTime(
-                                                date.year,
-                                                date.month,
-                                                date.day,
-                                              );
-
-                                      return AnimatedContainer(
-                                        duration: const Duration(
-                                          milliseconds: 450,
-                                        ),
-                                        curve: Curves.easeInOut,
-                                        margin: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isAnimating &&
-                                                  effectiveCompleted
-                                              ? (isDarkSheet
-                                                    ? Colors.green.shade900
-                                                          .withValues(
-                                                            alpha: 0.35,
-                                                          )
-                                                    : Colors.green.shade50)
-                                              : (effectiveCompleted
-                                                    ? (isDarkSheet
-                                                          ? Colors.grey.shade900
-                                                                .withValues(
-                                                                  alpha: 0.55,
-                                                                )
-                                                          : Colors
-                                                                .grey
-                                                                .shade100)
-                                                    : Theme.of(
-                                                        context,
-                                                      ).cardColor),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          border: Border.all(
-                                            color: isAnimating &&
-                                                    effectiveCompleted
-                                                ? Colors.green.shade400
-                                                : (isDarkSheet
-                                                      ? Colors.grey.shade800
-                                                      : Colors.grey.shade200),
-                                            width: isAnimating &&
-                                                    effectiveCompleted
-                                                ? 1.5
-                                                : 1,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12.0),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  GestureDetector(
-                                                    behavior: HitTestBehavior
-                                                        .opaque,
-                                                    onTap: () async {
-                                                      if (animatingTaskIds
-                                                          .contains(item.id)) {
-                                                        return;
-                                                      }
-                                                      final bool targetDone =
-                                                          !item.isCompleted;
-                                                      sheetSetState(() {
-                                                        animatingTaskIds.add(
-                                                          item.id,
-                                                        );
-                                                        animatingTargetState[item
-                                                                .id] =
-                                                            targetDone;
-                                                      });
-                                                      await Future.delayed(
-                                                        Duration(
-                                                          milliseconds:
-                                                              targetDone
-                                                              ? 900
-                                                              : 650,
-                                                        ),
-                                                      );
-                                                      if (!sheetContext
-                                                          .mounted) {
-                                                        return;
-                                                      }
-                                                      final String? affectedId =
-                                                          appState
-                                                              .toggleTaskCompletion(
-                                                                item.id,
-                                                              );
-                                                      sheetSetState(() {
-                                                        animatingTaskIds.remove(
-                                                          item.id,
-                                                        );
-                                                        animatingTargetState
-                                                            .remove(item.id);
-                                                        if (affectedId !=
-                                                            null) {
-                                                          sessionRetainedTaskIds
-                                                              .add(affectedId);
-                                                        }
-                                                      });
-                                                    },
-                                                    child: Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            right: 10.0,
-                                                            top: 2.0,
-                                                            bottom: 2.0,
-                                                          ),
-                                                      child: AnimatedContainer(
-                                                        duration:
-                                                            const Duration(
-                                                              milliseconds: 380,
-                                                            ),
-                                                        curve: Curves.easeInOut,
-                                                        width: 22,
-                                                        height: 22,
-                                                        decoration: BoxDecoration(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                5,
-                                                              ),
-                                                          color:
-                                                              effectiveCompleted
-                                                              ? checkColor
-                                                              : Colors
-                                                                    .transparent,
-                                                          border: Border.all(
-                                                            color:
-                                                                effectiveCompleted
-                                                                ? checkColor
-                                                                : Colors
-                                                                      .grey
-                                                                      .shade500,
-                                                            width: 2,
-                                                          ),
-                                                        ),
-                                                        child: AnimatedScale(
-                                                          scale:
-                                                              effectiveCompleted
-                                                              ? 1.0
-                                                              : 0.0,
-                                                          duration:
-                                                              const Duration(
-                                                                milliseconds:
-                                                                    350,
-                                                              ),
-                                                          curve: Curves
-                                                              .easeOutBack,
-                                                          child: const Icon(
-                                                            Icons.check,
-                                                            size: 15,
-                                                            color: Colors.white,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  Expanded(
-                                                    child:
-                                                        _buildSheetItemSubtitle(
-                                                          item,
-                                                          appState,
-                                                        ) ??
-                                                        const SizedBox.shrink(),
-                                                  ),
-                                                  if (isAnimating &&
-                                                      effectiveCompleted)
-                                                    Container(
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            right: 4,
-                                                          ),
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 8,
-                                                            vertical: 3,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: Colors
-                                                            .green
-                                                            .shade600,
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              10,
-                                                            ),
-                                                      ),
-                                                      child: const Text(
-                                                        'Yapıldı ✓',
-                                                        style: TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  if (!isAnimating &&
-                                                      isOtherDayRetained &&
-                                                      effectiveCompleted &&
-                                                      item.from != null)
-                                                    Container(
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            right: 4,
-                                                          ),
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 2,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: Colors
-                                                            .grey
-                                                            .shade300
-                                                            .withValues(
-                                                              alpha: isDarkSheet
-                                                                  ? 0.2
-                                                                  : 0.7,
-                                                            ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
-                                                            ),
-                                                      ),
-                                                      child: Text(
-                                                        '${item.from!.day}.${item.from!.month}',
-                                                        style: TextStyle(
-                                                          fontSize: 10.5,
-                                                          color: isDarkSheet
-                                                              ? Colors
-                                                                    .grey
-                                                                    .shade300
-                                                              : Colors
-                                                                    .grey
-                                                                    .shade700,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  IconButton(
-                                                    icon: Icon(
-                                                      item.isHidden
-                                                          ? Icons.visibility
-                                                          : Icons
-                                                                .visibility_off,
-                                                      size: 20,
-                                                      color: Colors.orange,
-                                                    ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      appState.hideTask(
-                                                        item.id,
-                                                        !item.isHidden,
-                                                      );
-                                                      _showUndoSnackBar(
-                                                        item.isHidden
-                                                            ? '"${item.title}" gösterildi'
-                                                            : '"${item.title}" gizlendi',
-                                                        () {
-                                                          appState.hideTask(
-                                                            item.id,
-                                                            item.isHidden,
-                                                          );
-                                                        },
-                                                      );
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(
-                                                      Icons.edit,
-                                                      size: 20,
-                                                      color: Colors.blueGrey,
-                                                    ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      final originalItem =
-                                                          _getOriginalItem(
-                                                            item,
-                                                            appState,
-                                                          );
-                                                      final hasRecurrence =
-                                                          !originalItem
-                                                              .isCompleted &&
-                                                          originalItem
-                                                                  .recurrenceRule !=
-                                                              null &&
-                                                          originalItem
-                                                              .recurrenceRule!
-                                                              .isNotEmpty;
-                                                      if (hasRecurrence) {
-                                                        _handleRecurringAction(
-                                                          context,
-                                                          originalItem,
-                                                          date,
-                                                          false,
-                                                        );
-                                                      } else {
-                                                        _pushRouteWithSnapshotUndo(
-                                                          appState: appState,
-                                                          actionLabel:
-                                                              '"${originalItem.title}" düzenlendi',
-                                                          builder: (context) =>
-                                                              TaskFormScreen(
-                                                                existingTask:
-                                                                    originalItem,
-                                                              ),
-                                                        );
-                                                      }
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(
-                                                      Icons.delete,
-                                                      size: 20,
-                                                      color: Colors.red,
-                                                    ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      final originalItem =
-                                                          _getOriginalItem(
-                                                            item,
-                                                            appState,
-                                                          );
-                                                      final hasRecurrence =
-                                                          !originalItem
-                                                              .isCompleted &&
-                                                          originalItem
-                                                                  .recurrenceRule !=
-                                                              null &&
-                                                          originalItem
-                                                              .recurrenceRule!
-                                                              .isNotEmpty;
-                                                      if (hasRecurrence) {
-                                                        _handleRecurringAction(
-                                                          context,
-                                                          originalItem,
-                                                          date,
-                                                          true,
-                                                        );
-                                                      } else {
-                                                        final deleted =
-                                                            originalItem;
-                                                        appState.deleteTask(
-                                                          originalItem.id,
-                                                        );
-                                                        _showUndoSnackBar(
-                                                          '"${deleted.title}" silindi',
-                                                          () {
-                                                            appState.addTask(
-                                                              deleted,
-                                                            );
-                                                          },
-                                                        );
-                                                      }
-                                                    },
-                                                  ),
                                                 ],
                                               ),
-                                              const SizedBox(height: 8),
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  left: 4.0,
-                                                ),
-                                                child: AnimatedOpacity(
-                                                  duration: const Duration(
-                                                    milliseconds: 450,
-                                                  ),
-                                                  opacity: effectiveCompleted
-                                                      ? 0.58
-                                                      : 1.0,
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      AnimatedDefaultTextStyle(
-                                                        duration:
-                                                            const Duration(
-                                                              milliseconds: 450,
-                                                            ),
-                                                        style: TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 15,
-                                                          color: effectiveCompleted
-                                                              ? Colors.grey
-                                                              : (isDarkSheet
-                                                                    ? Colors
-                                                                          .white
-                                                                    : Colors
-                                                                          .black87),
-                                                          decoration:
-                                                              effectiveCompleted
-                                                              ? TextDecoration
-                                                                    .lineThrough
-                                                              : TextDecoration
-                                                                    .none,
-                                                        ),
-                                                        child: Text(
-                                                          item.id.startsWith(
-                                                                'rollover_',
-                                                              )
-                                                              ? (item.title
-                                                                        .startsWith(
-                                                                          '⚠️',
-                                                                        )
-                                                                    ? item.title
-                                                                    : '⚠️ ${item.title}')
-                                                              : item.title,
-                                                        ),
-                                                      ),
-                                                      if (item
-                                                          .details
-                                                          .isNotEmpty) ...[
-                                                        const SizedBox(
-                                                          height: 4,
-                                                        ),
-                                                        Text(
-                                                          item.details,
-                                                          style: TextStyle(
-                                                            fontSize: 13,
-                                                            color: Colors
-                                                                .grey
-                                                                .shade600,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    } else if (item is ProjectEvaluation) {
-                                      Project? linkedProject;
-                                      try {
-                                        linkedProject = appState.projects
-                                            .firstWhere(
-                                              (p) => p.id == item.projectId,
-                                            );
-                                      } catch (_) {}
-                                      final titleText = linkedProject != null
-                                          ? (item.isSkipped
-                                                ? '📊 ${linkedProject.title}: Pas ${appState.getPasCount(linkedProject.id, item.sessionDate)}'
-                                                : (linkedProject
-                                                              .evaluationType ==
-                                                          'PERCENTAGE'
-                                                      ? (item.performancePercent !=
-                                                                null
-                                                            ? '📊 ${linkedProject.title}: %${item.performancePercent!.toStringAsFixed(0)}'
-                                                            : (item.score > 0
-                                                                  ? '📊 ${linkedProject.title}: %${item.score.toStringAsFixed(0)}'
-                                                                  : '📊 ${linkedProject.title}'))
-                                                      : '📊 ${linkedProject.title}: ${item.score.toStringAsFixed(0)} Puan'))
-                                          : '📊 Değerlendirme';
-                                      final color = linkedProject != null
-                                          ? (item.isSkipped
-                                                ? Colors.red.shade400
-                                                : Color(
-                                                    linkedProject.colorValue,
-                                                  ))
-                                          : Colors.blue;
-                                      return ListTile(
-                                        leading: Icon(
-                                          Icons.bar_chart,
-                                          color: color,
-                                        ),
-                                        title: Text(titleText),
-                                        trailing: linkedProject != null
-                                            ? IconButton(
-                                                icon: const Icon(
-                                                  Icons.edit,
-                                                  size: 20,
-                                                ),
-                                                onPressed: () {
-                                                  Navigator.pop(context);
-                                                  _showProjectEvaluationDialog(
-                                                    context,
-                                                    linkedProject!,
-                                                    item.sessionDate,
-                                                  );
-                                                },
-                                              )
-                                            : null,
-                                        onTap: () {
-                                          Navigator.pop(context);
-                                          _showItemDetailsDialog(
-                                            context,
-                                            item,
-                                            tappedDate: date,
+                                            ),
                                           );
-                                        },
-                                      );
-                                    } else if (item is Serit) {
-                                      return Card(
-                                        elevation: 0,
-                                        margin: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          side: BorderSide(
-                                            color: Colors.grey.shade200,
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12.0),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Checkbox(
-                                                    value: item.isCompleted,
-                                                    activeColor: Color(
-                                                      item.colorValue,
-                                                    ),
-                                                    onChanged: (bool? val) {
-                                                      appState.updateSerit(
-                                                        item.copyWith(
-                                                          isCompleted:
-                                                              val ?? false,
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                                  Expanded(
-                                                    child: Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Text(
-                                                          'Katman: ${item.title}',
-                                                          style: TextStyle(
-                                                            fontWeight:
-                                                                FontWeight.bold,
-                                                            fontSize: 15,
-                                                            decoration:
-                                                                item.isCompleted
-                                                                ? TextDecoration
-                                                                      .lineThrough
-                                                                : null,
-                                                          ),
-                                                        ),
-                                                        Text(
-                                                          '${item.startDate.day}/${item.startDate.month}/${item.startDate.year} - ${item.endDate.day}/${item.endDate.month}/${item.endDate.year}',
-                                                          style:
-                                                              const TextStyle(
-                                                                fontSize: 11,
-                                                                color:
-                                                                    Colors.grey,
-                                                              ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  IconButton(
-                                                    icon: Icon(
-                                                      item.isVisible
-                                                          ? Icons.visibility
-                                                          : Icons
-                                                                .visibility_off,
-                                                      size: 20,
-                                                      color: Colors.orange,
-                                                    ),
-                                                    onPressed: () {
-                                                      appState.updateSerit(
-                                                        item.copyWith(
-                                                          isVisible:
-                                                              !item.isVisible,
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(
-                                                      Icons.edit,
-                                                      size: 20,
-                                                      color: Colors.blueGrey,
-                                                    ),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      AllTimelineScreen.showSeritFormDialog(
-                                                        context,
-                                                        appState,
-                                                        existingSerit: item,
-                                                      );
-                                                    },
-                                                  ),
-                                                  IconButton(
-                                                    icon: const Icon(
-                                                      Icons.delete,
-                                                      size: 20,
-                                                      color: Colors.red,
-                                                    ),
-                                                    onPressed: () {
-                                                      showDialog(
-                                                        context: context,
-                                                        builder: (context) => AlertDialog(
-                                                          title: const Text(
-                                                            'Şeriti Sil',
-                                                          ),
-                                                          content: const Text(
-                                                            'Bu şeriti silmek istediğinize emin misiniz?',
-                                                          ),
-                                                          actions: [
-                                                            TextButton(
-                                                              onPressed: () =>
-                                                                  Navigator.pop(
-                                                                    context,
-                                                                  ),
-                                                              child: const Text(
-                                                                'İptal',
-                                                              ),
-                                                            ),
-                                                            ElevatedButton(
-                                                              onPressed: () {
-                                                                appState
-                                                                    .deleteSerit(
-                                                                      item.id,
-                                                                    );
-                                                                Navigator.pop(
-                                                                  context,
-                                                                ); // Close dialog
-                                                                Navigator.pop(
-                                                                  context,
-                                                                ); // Close bottom sheet
-                                                              },
-                                                              style: ElevatedButton.styleFrom(
-                                                                backgroundColor:
-                                                                    Colors.red,
-                                                                foregroundColor:
-                                                                    Colors
-                                                                        .white,
-                                                              ),
-                                                              child: const Text(
-                                                                'Sil',
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                                ],
-                                              ),
-                                              if (item
-                                                  .description
-                                                  .isNotEmpty) ...[
-                                                const SizedBox(height: 4),
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        left: 48.0,
-                                                      ),
-                                                  child: Text(
-                                                    item.description,
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      color:
-                                                          Colors.grey.shade600,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return const SizedBox();
-                                  },
+                                        }
+                                        return const SizedBox();
+                                      },
+                                    ),
+                                  ),
+                          ),
+                          if (remainingEvents > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: 8.0,
+                                left: 8.0,
+                              ),
+                              child: Text(
+                                '+$remainingEvents Etkinlik',
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
                                 ),
                               ),
+                            ),
+                          if (remainingTasks > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: 4.0,
+                                left: 8.0,
+                              ),
+                              child: Text(
+                                '+$remainingTasks görev',
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      if (remainingEvents > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8.0, left: 8.0),
-                          child: Text(
-                            '+$remainingEvents Etkinlik',
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      if (remainingTasks > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4.0, left: 8.0),
-                          child: Text(
-                            '+$remainingTasks görev',
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+                    ),
+                  );
+                },
+              ),
+            );
+          },
         );
-      },
-    );
       },
     );
   }
@@ -10678,9 +10939,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         : (item is TaskItem ? item.id : '');
     if ((appState.isAwaitingDraftPlacement || _isDraftActive) &&
         itemId != _draftItemId) {
-      return IgnorePointer(
-        child: Opacity(opacity: 0.55, child: lineContent),
-      );
+      return IgnorePointer(child: Opacity(opacity: 0.55, child: lineContent));
     }
 
     return LongPressDraggable<Map<String, dynamic>>(
@@ -10951,871 +11210,4 @@ class _CalendarScreenState extends State<CalendarScreen>
         } else if (item is TaskItem) {
           _pushRouteWithSnapshotUndo(
             appState: appState,
-            actionLabel: '"${item.title}" tüm serisi düzenlendi',
-            preCapturedEvents: preRecurringEvents,
-            preCapturedTasks: preRecurringTasks,
-            builder: (context) => TaskFormScreen(existingTask: item),
-          );
-        }
-      }
-      return;
-    }
-
-    if (option == 0) {
-      List<DateTime> exceptions = List.from(
-        (item is Event
-                ? item.recurrenceExceptionDates
-                : (item as TaskItem).recurrenceExceptionDates) ??
-            [],
-      );
-      exceptions.add(occurrenceStart);
-
-      if (item is Event) {
-        final originalEvent = item;
-        final updatedOriginal = Event(
-          id: item.id,
-          title: item.title,
-          description: item.description,
-          from: item.from,
-          to: item.to,
-          isAllDay: item.isAllDay,
-          colorValue: item.colorValue,
-          tag: item.tag,
-          importance: item.importance,
-          reminderTime: item.reminderTime,
-          recurrenceRule: item.recurrenceRule,
-          recurrenceExceptionDates: exceptions,
-          projectId: item.projectId,
-        );
-        appState.updateEvent(updatedOriginal);
-
-        if (isDelete) {
-          _showUndoSnackBar('"${item.title}" tekrarı silindi', () {
-            appState.updateEvent(originalEvent);
-          });
-        }
-
-        if (!isDelete) {
-          final cloneId = IdGenerator.generate(
-            '${item.title}_istisna_tekrar',
-            date: occurrenceStart,
-          );
-          final clone = Event(
-            id: cloneId,
-            title: item.title,
-            description: item.description,
-            from: occurrenceStart,
-            to: occurrenceEnd,
-            isAllDay: item.isAllDay,
-            colorValue: item.colorValue,
-            tag: item.tag,
-            importance: item.importance,
-            reminderTime: item.reminderTime,
-            recurrenceRule: null,
-            recurrenceExceptionDates: null,
-            projectId: item.projectId,
-            seriesId: item.seriesId,
-          );
-          appState.addEvent(clone);
-
-          _pushRouteWithSnapshotUndo(
-            appState: appState,
-            actionLabel: '"${item.title}" tekrarı düzenlendi',
-            preCapturedEvents: preRecurringEvents,
-            preCapturedTasks: preRecurringTasks,
-            builder: (context) => EventFormScreen(
-              existingEvent: clone,
-              isSingleOccurrenceEdit: true,
-            ),
-          );
-        }
-      } else if (item is TaskItem) {
-        final originalTask = item;
-        final updatedOriginal = TaskItem(
-          id: item.id,
-          title: item.title,
-          details: item.details,
-          isCompleted: item.isCompleted,
-          from: item.from,
-          to: item.to,
-          isAllDay: item.isAllDay,
-          colorValue: item.colorValue,
-          tag: item.tag,
-          importance: item.importance,
-          recurrenceRule: item.recurrenceRule,
-          recurrenceExceptionDates: exceptions,
-          projectId: item.projectId,
-        );
-        appState.updateTask(updatedOriginal);
-
-        if (isDelete) {
-          _showUndoSnackBar('"${item.title}" tekrarı silindi', () {
-            appState.updateTask(originalTask);
-          });
-        }
-
-        if (!isDelete) {
-          final cloneId = IdGenerator.generate(
-            '${item.title}_istisna_tekrar',
-            date: occurrenceStart,
-          );
-          final clone = TaskItem(
-            id: cloneId,
-            title: item.title,
-            details: item.details,
-            isCompleted: item.isCompleted,
-            from: occurrenceStart,
-            to: occurrenceEnd,
-            isAllDay: item.isAllDay,
-            colorValue: item.colorValue,
-            tag: item.tag,
-            importance: item.importance,
-            recurrenceRule: null,
-            recurrenceExceptionDates: null,
-            projectId: item.projectId,
-            seriesId: item.seriesId,
-          );
-          appState.addTask(clone);
-
-          _pushRouteWithSnapshotUndo(
-            appState: appState,
-            actionLabel: '"${item.title}" tekrarı düzenlendi',
-            preCapturedEvents: preRecurringEvents,
-            preCapturedTasks: preRecurringTasks,
-            builder: (context) => TaskFormScreen(
-              existingTask: clone,
-              isSingleOccurrenceEdit: true,
-            ),
-          );
-        }
-      }
-      return;
-    }
-
-    if (option == 1) {
-      DateTime untilDate = occurrenceStart.subtract(const Duration(days: 1));
-      String untilStr =
-          "${untilDate.year}${untilDate.month.toString().padLeft(2, '0')}${untilDate.day.toString().padLeft(2, '0')}T235959Z";
-
-      String oldRule = item is Event
-          ? item.recurrenceRule!
-          : (item as TaskItem).recurrenceRule!;
-      List<String> parts = oldRule.split(';');
-      parts.removeWhere((p) => p.startsWith('UNTIL='));
-      parts.add('UNTIL=$untilStr');
-      String limitedRule = parts.join(';');
-
-      if (item is Event) {
-        final originalEvent = item;
-        final updatedOriginal = Event(
-          id: item.id,
-          title: item.title,
-          description: item.description,
-          from: item.from,
-          to: item.to,
-          isAllDay: item.isAllDay,
-          colorValue: item.colorValue,
-          tag: item.tag,
-          importance: item.importance,
-          reminderTime: item.reminderTime,
-          recurrenceRule: limitedRule,
-          recurrenceExceptionDates: item.recurrenceExceptionDates,
-          projectId: item.projectId,
-        );
-        appState.updateEvent(updatedOriginal);
-
-        if (isDelete) {
-          _showUndoSnackBar('"${item.title}" sonraki tekrarlar silindi', () {
-            appState.updateEvent(originalEvent);
-          });
-        }
-
-        if (!isDelete) {
-          final cloneId = IdGenerator.generate(
-            '${item.title}_istisna_tekrar',
-            date: occurrenceStart,
-          );
-          final clone = Event(
-            id: cloneId,
-            title: item.title,
-            description: item.description,
-            from: occurrenceStart,
-            to: occurrenceEnd,
-            isAllDay: item.isAllDay,
-            colorValue: item.colorValue,
-            tag: item.tag,
-            importance: item.importance,
-            reminderTime: item.reminderTime,
-            recurrenceRule: oldRule,
-            recurrenceExceptionDates: null,
-            projectId: item.projectId,
-            seriesId: item.seriesId,
-          );
-          appState.addEvent(clone);
-
-          _pushRouteWithSnapshotUndo(
-            appState: appState,
-            actionLabel: '"${item.title}" sonraki tekrarlar düzenlendi',
-            preCapturedEvents: preRecurringEvents,
-            preCapturedTasks: preRecurringTasks,
-            builder: (context) => EventFormScreen(existingEvent: clone),
-          );
-        }
-      } else if (item is TaskItem) {
-        final originalTask = item;
-        final updatedOriginal = TaskItem(
-          id: item.id,
-          title: item.title,
-          details: item.details,
-          isCompleted: item.isCompleted,
-          from: item.from,
-          to: item.to,
-          isAllDay: item.isAllDay,
-          colorValue: item.colorValue,
-          tag: item.tag,
-          importance: item.importance,
-          recurrenceRule: limitedRule,
-          recurrenceExceptionDates: item.recurrenceExceptionDates,
-          projectId: item.projectId,
-        );
-        appState.updateTask(updatedOriginal);
-
-        if (isDelete) {
-          _showUndoSnackBar('"${item.title}" sonraki tekrarlar silindi', () {
-            appState.updateTask(originalTask);
-          });
-        }
-
-        if (!isDelete) {
-          final cloneId = IdGenerator.generate(
-            '${item.title}_istisna_tekrar',
-            date: occurrenceStart,
-          );
-          final clone = TaskItem(
-            id: cloneId,
-            title: item.title,
-            details: item.details,
-            isCompleted: item.isCompleted,
-            from: occurrenceStart,
-            to: occurrenceEnd,
-            isAllDay: item.isAllDay,
-            colorValue: item.colorValue,
-            tag: item.tag,
-            importance: item.importance,
-            recurrenceRule: oldRule,
-            recurrenceExceptionDates: null,
-            projectId: item.projectId,
-            seriesId: item.seriesId,
-          );
-          appState.addTask(clone);
-
-          _pushRouteWithSnapshotUndo(
-            appState: appState,
-            actionLabel: '"${item.title}" sonraki tekrarlar düzenlendi',
-            preCapturedEvents: preRecurringEvents,
-            preCapturedTasks: preRecurringTasks,
-            builder: (context) => TaskFormScreen(existingTask: clone),
-          );
-        }
-      }
-    }
-  }
-}
-
-class EventDataSource extends CalendarDataSource {
-  AppState? appState;
-  EventDataSource(List<dynamic> source, {this.appState}) {
-    appointments = source;
-  }
-
-  @override
-  DateTime getStartTime(int index) {
-    final item = appointments![index];
-    if (item is Event) {
-      if (item.isAllDay) {
-        return item.from.isUtc
-            ? DateTime.utc(item.from.year, item.from.month, item.from.day)
-            : DateTime(item.from.year, item.from.month, item.from.day);
-      }
-      if (!item.to.isAtSameMomentAs(item.from) &&
-          (item.recurrenceRule == null || item.recurrenceRule!.isEmpty)) {
-        final f = item.from;
-        final msOffset = (index % 800) + 1;
-        return f.isUtc
-            ? DateTime.utc(
-                f.year,
-                f.month,
-                f.day,
-                f.hour,
-                f.minute,
-                0,
-                msOffset,
-              )
-            : DateTime(f.year, f.month, f.day, f.hour, f.minute, 0, msOffset);
-      }
-      return item.from;
-    }
-    if (item is TaskItem) {
-      final fromVal = item.from ?? DateTime.now();
-      if (item.isAllDay) {
-        return fromVal.isUtc
-            ? DateTime.utc(fromVal.year, fromVal.month, fromVal.day)
-            : DateTime(fromVal.year, fromVal.month, fromVal.day);
-      }
-      final toVal = item.to ?? fromVal.add(const Duration(hours: 1));
-      if (!toVal.isAtSameMomentAs(fromVal) &&
-          (item.recurrenceRule == null || item.recurrenceRule!.isEmpty)) {
-        final msOffset = (index % 800) + 1;
-        return fromVal.isUtc
-            ? DateTime.utc(
-                fromVal.year,
-                fromVal.month,
-                fromVal.day,
-                fromVal.hour,
-                fromVal.minute,
-                0,
-                msOffset,
-              )
-            : DateTime(
-                fromVal.year,
-                fromVal.month,
-                fromVal.day,
-                fromVal.hour,
-                fromVal.minute,
-                0,
-                msOffset,
-              );
-      }
-      return fromVal;
-    }
-    if (item is ProjectEvaluation) return item.sessionDate;
-    if (item is DayNote) {
-      return DateTime(item.date.year, item.date.month, item.date.day, 23, 59);
-    }
-    return DateTime.now();
-  }
-
-  @override
-  DateTime getEndTime(int index) {
-    final item = appointments![index];
-    if (item is Event) {
-      if (item.isAllDay) {
-        final toVal = item.to;
-        return toVal.isUtc
-            ? DateTime.utc(toVal.year, toVal.month, toVal.day, 23, 59, 59)
-            : DateTime(toVal.year, toVal.month, toVal.day, 23, 59, 59);
-      }
-      if (item.to.isAtSameMomentAs(item.from)) {
-        return item.from.add(const Duration(minutes: 15));
-      }
-      return item.to;
-    }
-    if (item is TaskItem) {
-      final fromVal = item.from ?? DateTime.now();
-      if (item.isAllDay) {
-        final toVal = item.to ?? fromVal;
-        return toVal.isUtc
-            ? DateTime.utc(toVal.year, toVal.month, toVal.day, 23, 59, 59)
-            : DateTime(toVal.year, toVal.month, toVal.day, 23, 59, 59);
-      }
-      if (item.to != null) {
-        if (item.to!.isAtSameMomentAs(fromVal)) {
-          return fromVal.add(const Duration(minutes: 15));
-        }
-        return item.to!;
-      }
-      return fromVal.add(const Duration(hours: 1));
-    }
-    if (item is ProjectEvaluation) {
-      return item.sessionDate.add(const Duration(hours: 1));
-    }
-    if (item is DayNote) {
-      return DateTime(
-        item.date.year,
-        item.date.month,
-        item.date.day,
-        23,
-        59,
-        59,
-      );
-    }
-    return DateTime.now();
-  }
-
-  @override
-  String getSubject(int index) {
-    final item = appointments![index];
-    if (item is Event) return item.title;
-    if (item is TaskItem) return item.title;
-    if (item is ProjectEvaluation && appState != null) {
-      try {
-        final project = appState!.projects.firstWhere(
-          (p) => p.id == item.projectId,
-        );
-        if (item.isSkipped) {
-          return '📊 ${project.title}: Pas ${appState!.getPasCount(project.id, item.sessionDate)}';
-        }
-        String baseTitle;
-        if (project.evaluationType == 'PERCENTAGE') {
-          if (item.performancePercent != null) {
-            baseTitle = '📊 ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
-          } else if (item.score > 0) {
-            baseTitle = '📊 ${project.title}: %${item.score.toStringAsFixed(0)}';
-          } else {
-            baseTitle = '📊 ${project.title}';
-          }
-        } else {
-          baseTitle = '📊 ${project.title}: ${item.score.toStringAsFixed(0)} Puan';
-        }
-        if (item.isFailedByLimit) {
-          return '$baseTitle (Pas ${appState!.getPasCount(project.id, item.sessionDate)})';
-        }
-        return baseTitle;
-      } catch (_) {
-        return '📊 Değerlendirme';
-      }
-    }
-    if (item is DayNote) return item.note;
-    return '';
-  }
-
-  @override
-  Color getColor(int index) {
-    final item = appointments![index];
-    if (item is Event) return Color(item.colorValue);
-    if (item is TaskItem) return Color(item.colorValue);
-    if (item is ProjectEvaluation && appState != null) {
-      try {
-        final project = appState!.projects.firstWhere(
-          (p) => p.id == item.projectId,
-        );
-        return item.isSkipped ? Colors.red.shade400 : Color(project.colorValue);
-      } catch (_) {}
-    }
-    if (item is DayNote) return Colors.teal.shade700;
-    return Colors.blue;
-  }
-
-  @override
-  bool isAllDay(int index) {
-    final item = appointments![index];
-    if (item is Event) return item.isAllDay;
-    if (item is TaskItem) return item.isAllDay;
-    if (item is DayNote) return false;
-    return false;
-  }
-
-  @override
-  Object? getId(int index) {
-    final item = appointments![index];
-    if (item is Event) return item.id;
-    if (item is TaskItem) return item.id;
-    if (item is DayNote) return 'daynote_${item.id}';
-    return null;
-  }
-
-  @override
-  String? getRecurrenceRule(int index) {
-    final item = appointments![index];
-    if (item is Event) return _sanitizeRRule(item.recurrenceRule, item.from);
-    if (item is TaskItem) {
-      return _sanitizeRRule(item.recurrenceRule, item.from ?? DateTime.now());
-    }
-    return null;
-  }
-
-  @override
-  List<DateTime>? getRecurrenceExceptionDates(int index) {
-    final item = appointments![index];
-    if (item is Event) return item.recurrenceExceptionDates;
-    if (item is TaskItem) return item.recurrenceExceptionDates;
-    return null;
-  }
-}
-
-class OccurrenceInfo {
-  final dynamic originalItem;
-  final String id;
-  final DateTime from;
-  final DateTime to;
-  final DateTime fullFrom;
-  final DateTime fullTo;
-  final DateTime createdAt;
-  OccurrenceInfo({
-    required this.originalItem,
-    required this.id,
-    required this.from,
-    required this.to,
-    DateTime? fullFrom,
-    DateTime? fullTo,
-    DateTime? createdAt,
-  }) : fullFrom = fullFrom ?? from,
-       fullTo = fullTo ?? to,
-       createdAt = createdAt ?? DateTime(1970);
-}
-
-enum _CardHitZone { topResize, bottomResize, body }
-
-enum _InteractionMode { none, move, resizeTop, resizeBottom }
-
-class _CardHitResult {
-  final OccurrenceInfo occurrence;
-  final _CardHitZone zone;
-  final int dayIndex;
-  final Rect cardRectInGrid;
-  final Offset startGridPos;
-
-  _CardHitResult({
-    required this.occurrence,
-    required this.zone,
-    required this.dayIndex,
-    required this.cardRectInGrid,
-    required this.startGridPos,
-  });
-}
-
-class _CalendarInteractionGestureRecognizer
-    extends OneSequenceGestureRecognizer {
-  _CardHitResult? Function(Offset globalPos) onHitTest;
-  bool Function(_CardHitResult hit) isCardManipulated;
-  void Function(_CardHitResult hit) onActivateManipulation;
-  VoidCallback onClearManipulation;
-  void Function(_CardHitResult hit, Offset downGlobalPos) onInteractionStart;
-  void Function(Offset currentGlobalPos) onInteractionUpdate;
-  void Function(Offset upGlobalPos) onInteractionEnd;
-  VoidCallback onInteractionCancel;
-  void Function(_CardHitResult hit) onCardTap;
-  VoidCallback onLockScroll;
-  VoidCallback onUnlockScroll;
-  void Function(OccurrenceInfo occ) onFocusItem;
-
-  int? _activePointer;
-  Offset? _downGlobalPos;
-  _CardHitResult? _currentHit;
-  bool _isDragging = false;
-  bool _holdActivated = false;
-  bool _wasAlreadyManipulatedOnDown = false;
-  Timer? _holdTimer;
-
-  _CalendarInteractionGestureRecognizer({
-    required this.onHitTest,
-    required this.isCardManipulated,
-    required this.onActivateManipulation,
-    required this.onClearManipulation,
-    required this.onInteractionStart,
-    required this.onInteractionUpdate,
-    required this.onInteractionEnd,
-    required this.onInteractionCancel,
-    required this.onCardTap,
-    required this.onLockScroll,
-    required this.onUnlockScroll,
-    required this.onFocusItem,
-  });
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    if (_activePointer != null) {
-      return;
-    }
-    if (event.kind == PointerDeviceKind.mouse &&
-        event.buttons != kPrimaryMouseButton) {
-      return;
-    }
-    final hit = onHitTest(event.position);
-    if (hit == null) {
-      onClearManipulation();
-      return;
-    }
-
-    _activePointer = event.pointer;
-    _downGlobalPos = event.position;
-    _currentHit = hit;
-    _isDragging = false;
-    onFocusItem(hit.occurrence);
-    startTrackingPointer(event.pointer, event.transform);
-
-    if (isCardManipulated(hit)) {
-      _wasAlreadyManipulatedOnDown = true;
-      _holdActivated = true;
-      onLockScroll();
-      resolve(GestureDisposition.accepted);
-    } else {
-      onClearManipulation();
-      _wasAlreadyManipulatedOnDown = false;
-      _holdActivated = false;
-      _holdTimer?.cancel();
-      _holdTimer = Timer(const Duration(milliseconds: 380), () {
-        if (_activePointer == null || _currentHit == null) return;
-        _holdActivated = true;
-        onActivateManipulation(_currentHit!);
-        onLockScroll();
-        resolve(GestureDisposition.accepted);
-      });
-    }
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event.pointer != _activePointer) return;
-
-    if (event is PointerMoveEvent) {
-      if (_downGlobalPos == null || _currentHit == null) return;
-      final double dist = (event.position - _downGlobalPos!).distance;
-
-      if (!_holdActivated) {
-        if (dist > 8.0) {
-          _holdTimer?.cancel();
-          _holdTimer = null;
-          final int p = event.pointer;
-          _cleanup();
-          stopTrackingPointer(p);
-          resolve(GestureDisposition.rejected);
-        }
-        return;
-      }
-
-      if (!_isDragging) {
-        if (dist > 4.0) {
-          _isDragging = true;
-          if (event.kind != PointerDeviceKind.mouse) {
-            HapticFeedback.selectionClick();
-          }
-          onInteractionStart(_currentHit!, _downGlobalPos!);
-          onInteractionUpdate(event.position);
-        }
-      } else {
-        onInteractionUpdate(event.position);
-      }
-    } else if (event is PointerUpEvent) {
-      _holdTimer?.cancel();
-      _holdTimer = null;
-      final bool wasDragging = _isDragging;
-      final bool wasHoldActivated = _holdActivated;
-      final bool wasAlreadyManipulated = _wasAlreadyManipulatedOnDown;
-      final _CardHitResult? hit = _currentHit;
-      final int p = event.pointer;
-      _cleanup();
-      stopTrackingPointer(p);
-      onUnlockScroll();
-      if (wasDragging) {
-        onInteractionEnd(event.position);
-      } else if (!wasHoldActivated && hit != null) {
-        resolve(GestureDisposition.accepted);
-        onCardTap(hit);
-      } else if (wasHoldActivated && wasAlreadyManipulated && hit != null) {
-        onClearManipulation();
-        onCardTap(hit);
-      }
-    } else if (event is PointerCancelEvent) {
-      _holdTimer?.cancel();
-      _holdTimer = null;
-      final bool wasDragging = _isDragging;
-      final int p = event.pointer;
-      _cleanup();
-      stopTrackingPointer(p);
-      onUnlockScroll();
-      if (wasDragging) {
-        onInteractionCancel();
-      }
-    }
-  }
-
-  @override
-  void didStopTrackingLastPointer(int pointer) {}
-
-  void _cleanup() {
-    _holdTimer?.cancel();
-    _holdTimer = null;
-    _activePointer = null;
-    _downGlobalPos = null;
-    _currentHit = null;
-    _isDragging = false;
-    _holdActivated = false;
-    _wasAlreadyManipulatedOnDown = false;
-  }
-
-  @override
-  void dispose() {
-    _holdTimer?.cancel();
-    _holdTimer = null;
-    onUnlockScroll();
-    super.dispose();
-  }
-
-  @override
-  String get debugDescription => 'calendarInteraction';
-}
-
-class _MarchingAntsBorderPainter extends CustomPainter {
-  final Animation<double> animation;
-  final double borderRadius;
-  final double strokeWidth = 2.5;
-  final double dashWidth = 6.0;
-  final double dashSpace = 4.0;
-
-  _MarchingAntsBorderPainter({required this.animation, this.borderRadius = 6.0})
-    : super(repaint: animation);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
-
-    final RRect rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        strokeWidth / 2,
-        strokeWidth / 2,
-        math.max(0.0, size.width - strokeWidth),
-        math.max(0.0, size.height - strokeWidth),
-      ),
-      Radius.circular(borderRadius),
-    );
-
-    final Path path = Path()..addRRect(rrect);
-
-    final Paint basePaint = Paint()
-      ..color = Colors.black87
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(path, basePaint);
-
-    final Paint dashPaint = Paint()
-      ..color = Colors.amberAccent
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    final double period = dashWidth + dashSpace;
-    final double phase = animation.value * period;
-    final Path dashedPath = Path();
-
-    for (final PathMetric metric in path.computeMetrics()) {
-      final double totalLen = metric.length;
-      if (totalLen <= 0) continue;
-      double start = -period + (phase % period);
-      while (start < totalLen) {
-        final double extractStart = math.max(0.0, start);
-        final double extractEnd = math.min(totalLen, start + dashWidth);
-        if (extractEnd > extractStart) {
-          dashedPath.addPath(
-            metric.extractPath(extractStart, extractEnd),
-            Offset.zero,
-          );
-        }
-        start += period;
-      }
-    }
-
-    canvas.drawPath(dashedPath, dashPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MarchingAntsBorderPainter oldDelegate) {
-    return oldDelegate.animation != animation ||
-        oldDelegate.borderRadius != borderRadius ||
-        oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.dashWidth != dashWidth ||
-        oldDelegate.dashSpace != dashSpace;
-  }
-}
-
-class _CalendarHistorySnapshot {
-  final List<Event> events;
-  final List<TaskItem> tasks;
-  final Map<String, String> eventJsonById;
-  final Map<String, String> taskJsonById;
-
-  _CalendarHistorySnapshot({
-    required this.events,
-    required this.tasks,
-    required this.eventJsonById,
-    required this.taskJsonById,
-  });
-
-  factory _CalendarHistorySnapshot.capture(AppState appState) {
-    final evs = List<Event>.from(appState.events);
-    final tks = List<TaskItem>.from(appState.tasks);
-    return _CalendarHistorySnapshot(
-      events: evs,
-      tasks: tks,
-      eventJsonById: {for (final e in evs) e.id: jsonEncode(e.toJson())},
-      taskJsonById: {for (final t in tks) t.id: jsonEncode(t.toJson())},
-    );
-  }
-}
-
-class _CalendarUndoEntry {
-  final String message;
-  final VoidCallback onUndo;
-  final VoidCallback? onRedo;
-
-  _CalendarUndoEntry({
-    required this.message,
-    required this.onUndo,
-    this.onRedo,
-  });
-}
-
-class DashedBorderPainter extends CustomPainter {
-  final Color color;
-  final double strokeWidth;
-  final double dashWidth;
-  final double dashSpace;
-  final double borderRadius;
-  final bool isSolid;
-
-  DashedBorderPainter({
-    required this.color,
-    this.strokeWidth = 1.5,
-    this.dashWidth = 4.0,
-    this.dashSpace = 3.0,
-    this.borderRadius = 6.0,
-    this.isSolid = false,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke;
-
-    final RRect rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        strokeWidth / 2,
-        strokeWidth / 2,
-        size.width - strokeWidth,
-        size.height - strokeWidth,
-      ),
-      Radius.circular(borderRadius),
-    );
-
-    final Path path = Path()..addRRect(rrect);
-
-    if (isSolid) {
-      canvas.drawPath(path, paint);
-    } else {
-      final Path dashedPath = Path();
-      double distance = 0.0;
-      for (final PathMetric measurePath in path.computeMetrics()) {
-        while (distance < measurePath.length) {
-          dashedPath.addPath(
-            measurePath.extractPath(distance, distance + dashWidth),
-            Offset.zero,
-          );
-          distance += dashWidth + dashSpace;
-        }
-      }
-      canvas.drawPath(dashedPath, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant DashedBorderPainter oldDelegate) {
-    return oldDelegate.color != color ||
-        oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.dashWidth != dashWidth ||
-        oldDelegate.dashSpace != dashSpace ||
-        oldDelegate.borderRadius != borderRadius ||
-        oldDelegate.isSolid != isSolid;
-  }
-}
+... [truncated for diff preview]

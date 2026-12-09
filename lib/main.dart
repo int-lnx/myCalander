@@ -22,7 +22,6 @@ import 'screens/day_note_dialog.dart';
 import 'screens/app_drawer.dart';
 import 'dialogs/record_manager_dialog.dart';
 
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -48,7 +47,8 @@ void main() async {
       try {
         FirebaseFirestore.instance.settings = const Settings(
           persistenceEnabled: true,
-          cacheSizeBytes: 40 * 1024 * 1024, // 40 MB LRU limit - data bloating prevention
+          cacheSizeBytes:
+              40 * 1024 * 1024, // 40 MB LRU limit - data bloating prevention
         );
       } catch (e) {
         debugPrint('Firestore persistence initialization notice: $e');
@@ -71,7 +71,9 @@ void main() async {
           cacheSizeBytes: 40 * 1024 * 1024,
         );
       } catch (e) {
-        debugPrint('Platform default Firebase initialization failed, trying with firebaseOptions: $e');
+        debugPrint(
+          'Platform default Firebase initialization failed, trying with firebaseOptions: $e',
+        );
         await Firebase.initializeApp(options: firebaseOptions);
       }
     }
@@ -93,11 +95,11 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
   @override
   Set<PointerDeviceKind> get dragDevices => {
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.trackpad,
-        PointerDeviceKind.stylus,
-      };
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+  };
 }
 
 class MyApp extends StatelessWidget {
@@ -152,7 +154,10 @@ class _MainScreenState extends State<MainScreen> {
     return TextField(
       controller: _searchController,
       autofocus: true,
-      style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 16),
+      style: TextStyle(
+        color: isDark ? Colors.white : Colors.black87,
+        fontSize: 16,
+      ),
       decoration: InputDecoration(
         hintText: 'Ara...',
         border: InputBorder.none,
@@ -206,11 +211,7 @@ class _MainScreenState extends State<MainScreen> {
     ];
   }
 
-  Widget _buildQuickAddTopButton(
-    BuildContext context,
-    AppState appState, {
-    bool isCompact = true,
-  }) {
+  Widget _buildQuickAddTopButton(BuildContext context, AppState appState) {
     void onQuickAdd() {
       if (appState.showPlanView ||
           appState.showSeritView ||
@@ -271,8 +272,10 @@ class _MainScreenState extends State<MainScreen> {
             message: '${user.displayName ?? "Profil"} (Senkronize)',
             child: CircleAvatar(
               radius: 16,
-              backgroundImage: user.photoURL != null ? NetworkImage(user.photoURL!) : null,
-              child: user.photoURL == null 
+              backgroundImage: user.photoURL != null
+                  ? NetworkImage(user.photoURL!)
+                  : null,
+              child: user.photoURL == null
                   ? const Icon(Icons.person, size: 20)
                   : null,
             ),
@@ -316,16 +319,8 @@ class _MainScreenState extends State<MainScreen> {
         'label': 'Program',
         'icon': Icons.view_agenda,
       },
-      {
-        'view': 'daily_notes',
-        'label': 'Günlük',
-        'icon': Icons.book,
-      },
-      {
-        'view': 'recent',
-        'label': 'Son Eklenenler',
-        'icon': Icons.history,
-      },
+      {'view': 'daily_notes', 'label': 'Günlük', 'icon': Icons.book},
+      {'view': 'recent', 'label': 'Son Eklenenler', 'icon': Icons.history},
     ];
 
     return Container(
@@ -349,14 +344,14 @@ class _MainScreenState extends State<MainScreen> {
                   : (view == 'serit'
                         ? appState.showSeritView
                         : (view == 'recent'
-                            ? appState.showRecentView
-                            : (view == 'daily_notes'
-                                ? appState.showDailyNotesView
-                                : (!appState.showSeritView &&
-                                      !appState.showPlanView &&
-                                      !appState.showRecentView &&
-                                      !appState.showDailyNotesView &&
-                                      currentView == view))));
+                              ? appState.showRecentView
+                              : (view == 'daily_notes'
+                                    ? appState.showDailyNotesView
+                                    : (!appState.showSeritView &&
+                                          !appState.showPlanView &&
+                                          !appState.showRecentView &&
+                                          !appState.showDailyNotesView &&
+                                          currentView == view))));
 
               return GestureDetector(
                 onTap: () {
@@ -499,7 +494,8 @@ class _MainScreenState extends State<MainScreen> {
         defaultTargetPlatform == TargetPlatform.iOS ||
         MediaQuery.of(context).size.width < 600;
     final bool isDesktop = !isMobile;
-    final bool isNavigableCalendarView = !appState.showPlanView &&
+    final bool isNavigableCalendarView =
+        !appState.showPlanView &&
         !appState.showSeritView &&
         !appState.showRecentView &&
         !appState.showDailyNotesView &&
@@ -542,10 +538,7 @@ class _MainScreenState extends State<MainScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Tooltip(
-            message: 'Bugüne Git',
-            child: todayBox,
-          ),
+          Tooltip(message: 'Bugüne Git', child: todayBox),
           if (_currentIndex == 0 && isDesktop) ...[
             if (isNavigableCalendarView) ...[
               const SizedBox(width: 6),
@@ -768,8 +761,8 @@ class _MainScreenState extends State<MainScreen> {
                         title: _isSearching
                             ? _buildSearchField(appState)
                             : (_currentIndex == 0
-                                ? _buildDateIndicator(appState)
-                                : const Text('Görevler')),
+                                  ? _buildDateIndicator(appState)
+                                  : const Text('Görevler')),
                         actions: _isSearching
                             ? _buildSearchActions(appState)
                             : [
@@ -785,8 +778,10 @@ class _MainScreenState extends State<MainScreen> {
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 4,
                                     ),
-                                    tooltip: 'Kayıt Yöneticisi (Toplu İşlemler)',
-                                    onPressed: () => RecordManagerDialog.show(context),
+                                    tooltip:
+                                        'Kayıt Yöneticisi (Toplu İşlemler)',
+                                    onPressed: () =>
+                                        RecordManagerDialog.show(context),
                                   ),
                                   IconButton(
                                     icon: Icon(
@@ -807,7 +802,8 @@ class _MainScreenState extends State<MainScreen> {
                                       horizontal: 4,
                                     ),
                                     tooltip: 'Dikey Ekrana Sığdır',
-                                    onPressed: () => appState.toggleFitToScreen(),
+                                    onPressed: () =>
+                                        appState.toggleFitToScreen(),
                                   ),
                                 ],
                                 IconButton(
@@ -859,16 +855,16 @@ class _MainScreenState extends State<MainScreen> {
           title: _isSearching
               ? _buildSearchField(appState)
               : (_currentIndex == 0
-                  ? _buildDateIndicator(appState)
-                  : Text(
-                      _currentIndex == 1
-                          ? 'Görevler'
-                          : _currentIndex == 2
-                          ? 'Projeler'
-                          : _currentIndex == 3
-                          ? 'Analiz'
-                          : 'Notlar',
-                    )),
+                    ? _buildDateIndicator(appState)
+                    : Text(
+                        _currentIndex == 1
+                            ? 'Görevler'
+                            : _currentIndex == 2
+                            ? 'Projeler'
+                            : _currentIndex == 3
+                            ? 'Analiz'
+                            : 'Notlar',
+                      )),
           actions: _isSearching
               ? _buildSearchActions(appState)
               : [
@@ -996,7 +992,9 @@ class _MainScreenState extends State<MainScreen> {
             children: List.generate(items.length, (index) {
               final item = items[index];
               final isSelected = _currentIndex == index;
-              final color = isSelected ? Colors.blue : (isDark ? Colors.white60 : Colors.grey.shade600);
+              final color = isSelected
+                  ? Colors.blue
+                  : (isDark ? Colors.white60 : Colors.grey.shade600);
 
               return Expanded(
                 child: Material(
@@ -1011,18 +1009,16 @@ class _MainScreenState extends State<MainScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          item['icon'] as IconData,
-                          color: color,
-                          size: 22,
-                        ),
+                        Icon(item['icon'] as IconData, color: color, size: 22),
                         const SizedBox(height: 4),
                         Text(
                           item['label'] as String,
                           style: TextStyle(
                             color: color,
                             fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.normal,
                           ),
                         ),
                       ],

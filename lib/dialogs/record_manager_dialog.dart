@@ -32,19 +32,9 @@ class RecordManagerDialog extends StatefulWidget {
   State<RecordManagerDialog> createState() => _RecordManagerDialogState();
 }
 
-enum RecordScopeType {
-  all,
-  fromNow,
-  dateRange,
-}
+enum RecordScopeType { all, fromNow, dateRange }
 
-enum RepeatFrequencyType {
-  daily,
-  weekdays,
-  weekends,
-  weekly,
-  customDays,
-}
+enum RepeatFrequencyType { daily, weekdays, weekends, weekly, customDays }
 
 class _RecordManagerDialogState extends State<RecordManagerDialog>
     with SingleTickerProviderStateMixin {
@@ -62,11 +52,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
   TimeOfDay _repeatStartTime = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay _repeatEndTime = const TimeOfDay(hour: 10, minute: 0);
   RepeatFrequencyType _repeatFrequency = RepeatFrequencyType.daily;
-  Set<int> _customDays = {1, 2, 3, 4, 5}; // 1 = Pazartesi ... 7 = Pazar
+  final Set<int> _customDays = {1, 2, 3, 4, 5}; // 1 = Pazartesi ... 7 = Pazar
   DateTime _repeatStartDate = DateTime.now();
   DateTime _repeatEndDate = DateTime.now().add(const Duration(days: 30));
   bool _repeatAddToCalendar = true;
-  bool _repeatAddToWeeklyMatrix = false;
+  final bool _repeatAddToWeeklyMatrix = false;
   String? _repeatDetectedNote;
   bool _hasAutoDetectedInit = false;
 
@@ -141,11 +131,14 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
       }
 
       if (dayHours.isNotEmpty) {
-        final bestGroup = dayHours.entries
-            .reduce((a, b) => a.value.length >= b.value.length ? a : b);
+        final bestGroup = dayHours.entries.reduce(
+          (a, b) => a.value.length >= b.value.length ? a : b,
+        );
         final hours = bestGroup.value.toSet().toList()..sort();
         final minH = hours.first;
-        final maxH = hours.last + 1; // örn: [1,2,3,4,5,6] -> minH: 1, maxH: 7 (01:00 - 07:00)
+        final maxH =
+            hours.last +
+            1; // örn: [1,2,3,4,5,6] -> minH: 1, maxH: 7 (01:00 - 07:00)
 
         final startH = minH % 24;
         final endH = maxH >= 24 ? 0 : maxH;
@@ -155,8 +148,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
           _repeatStartTime = TimeOfDay(hour: startH, minute: 0);
           _repeatEndTime = TimeOfDay(hour: endH, minute: 0);
           final startFmt = '${startH.toString().padLeft(2, '0')}:00';
-          final endFmt = '${(maxH >= 24 ? 24 : maxH).toString().padLeft(2, '0')}:00';
-          _repeatDetectedNote = 'Haftalık-2 tablosundan algılandı: $startFmt - $endFmt ($hourCount saat)';
+          final endFmt =
+              '${(maxH >= 24 ? 24 : maxH).toString().padLeft(2, '0')}:00';
+          _repeatDetectedNote =
+              'Haftalık-2 tablosundan algılandı: $startFmt - $endFmt ($hourCount saat)';
         });
         return;
       }
@@ -170,7 +165,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
       matchingEvents.sort((a, b) => b.from.compareTo(a.from));
       final ev = matchingEvents.first;
       final dur = ev.to.difference(ev.from);
-      final durStr = dur.inHours > 0 ? '${dur.inHours} saat' : '${dur.inMinutes} dk';
+      final durStr = dur.inHours > 0
+          ? '${dur.inHours} saat'
+          : '${dur.inMinutes} dk';
       final sH = ev.from.hour.toString().padLeft(2, '0');
       final sM = ev.from.minute.toString().padLeft(2, '0');
       final eH = ev.to.hour.toString().padLeft(2, '0');
@@ -179,7 +176,8 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
       setState(() {
         _repeatStartTime = TimeOfDay.fromDateTime(ev.from);
         _repeatEndTime = TimeOfDay.fromDateTime(ev.to);
-        _repeatDetectedNote = 'Takvim kaydından algılandı: $sH:$sM - $eH:$eM ($durStr)';
+        _repeatDetectedNote =
+            'Takvim kaydından algılandı: $sH:$sM - $eH:$eM ($durStr)';
       });
       return;
     }
@@ -201,7 +199,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
       builder: (ctx) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
           contentPadding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
           actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -213,7 +213,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   color: Colors.amber.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 22),
+                child: const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Colors.amber,
+                  size: 22,
+                ),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -239,12 +243,18 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                     const TextSpan(text: 'Takvimdeki '),
                     TextSpan(
                       text: '"$oldTitle"',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue,
+                      ),
                     ),
                     const TextSpan(text: ' kayıtlarını '),
                     TextSpan(
                       text: '"$newTitle"',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green,
+                      ),
                     ),
                     const TextSpan(
                       text:
@@ -413,13 +423,18 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                             ),
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: const BoxDecoration(
                                 color: Colors.blue,
-                                borderRadius: BorderRadius.all(Radius.circular(6)),
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(6),
+                                ),
                               ),
                               child: const Text(
-                                'v3.29',
+                                'v3.30',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
@@ -453,16 +468,16 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               labelColor: Colors.blue,
               unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
               indicatorColor: Colors.blue,
-              labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+              labelStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
               tabs: const [
                 Tab(
                   icon: Icon(Icons.edit_note, size: 18),
                   text: 'Toplu Düzelt',
                 ),
-                Tab(
-                  icon: Icon(Icons.repeat, size: 18),
-                  text: 'Tekrarla',
-                ),
+                Tab(icon: Icon(Icons.repeat, size: 18), text: 'Tekrarla'),
                 Tab(
                   icon: Icon(Icons.delete_sweep, size: 18),
                   text: 'Toplu Sil',
@@ -516,7 +531,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
         : appState.findMatchingMatrixCells(title: oldTitle);
 
     final totalCount = matchingEvents.length + matchingCells.length;
-    final dynRule = oldTitle.isEmpty ? null : appState.findWeeklyKeywordRule(oldTitle);
+    final dynRule = oldTitle.isEmpty
+        ? null
+        : appState.findWeeklyKeywordRule(oldTitle);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -535,43 +552,51 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               if (q.isEmpty) {
                 return uniqueTitles;
               }
-              return uniqueTitles.where((t) =>
-                  t.toLowerCase().contains(q.toLowerCase()) ||
-                  AppState.isTitleMatch(t, q));
+              return uniqueTitles.where(
+                (t) =>
+                    t.toLowerCase().contains(q.toLowerCase()) ||
+                    AppState.isTitleMatch(t, q),
+              );
             },
             initialValue: TextEditingValue(text: _editOldTitleCtrl.text),
             onSelected: (String selection) {
               _editOldTitleCtrl.text = selection;
               setState(() {});
             },
-            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-              return TextField(
-                controller: controller,
-                focusNode: focusNode,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Örn: Sleep',
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  suffixIcon: controller.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16),
-                          onPressed: () {
-                            controller.clear();
-                            _editOldTitleCtrl.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                onChanged: (val) {
-                  _editOldTitleCtrl.text = val;
-                  setState(() {});
+            fieldViewBuilder:
+                (context, controller, focusNode, onFieldSubmitted) {
+                  return TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Örn: Sleep',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      suffixIcon: controller.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 16),
+                              onPressed: () {
+                                controller.clear();
+                                _editOldTitleCtrl.clear();
+                                setState(() {});
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onChanged: (val) {
+                      _editOldTitleCtrl.text = val;
+                      setState(() {});
+                    },
+                  );
                 },
-              );
-            },
           ),
 
           if (oldTitle.isNotEmpty) ...[
@@ -581,7 +606,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               runSpacing: 4,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: totalCount > 0
                         ? Colors.blue.withValues(alpha: 0.15)
@@ -591,10 +619,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   child: Text(
                     totalCount > 0
                         ? (matchingEvents.isNotEmpty && matchingCells.isNotEmpty
-                            ? '$totalCount kayıt eşleşti (${matchingEvents.length} Takvim, ${matchingCells.length} Haftalık-2)'
-                            : (matchingEvents.isNotEmpty
-                                ? '${matchingEvents.length} Takvim kaydı eşleşti'
-                                : '${matchingCells.length} Haftalık-2 hücresi eşleşti'))
+                              ? '$totalCount kayıt eşleşti (${matchingEvents.length} Takvim, ${matchingCells.length} Haftalık-2)'
+                              : (matchingEvents.isNotEmpty
+                                    ? '${matchingEvents.length} Takvim kaydı eşleşti'
+                                    : '${matchingCells.length} Haftalık-2 hücresi eşleşti'))
                         : 'Bu başlıkla kayıt bulunamadı',
                     style: TextStyle(
                       fontSize: 11.5,
@@ -605,16 +633,26 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 ),
                 if (dynRule != null)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Color(dynRule.colorValue).withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Color(dynRule.colorValue), width: 1),
+                      border: Border.all(
+                        color: Color(dynRule.colorValue),
+                        width: 1,
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.bolt, size: 13, color: Color(dynRule.colorValue)),
+                        Icon(
+                          Icons.bolt,
+                          size: 13,
+                          color: Color(dynRule.colorValue),
+                        ),
                         const SizedBox(width: 3),
                         Text(
                           'Dinamik Kural Var',
@@ -646,8 +684,13 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               hintText: 'Örn: Sleepp',
               prefixIcon: const Icon(Icons.edit_outlined, size: 18),
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onChanged: (_) => setState(() {}),
           ),
@@ -679,9 +722,12 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 backgroundColor: Colors.blue,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
-              onPressed: totalCount == 0 || _editNewTitleCtrl.text.trim().isEmpty
+              onPressed:
+                  totalCount == 0 || _editNewTitleCtrl.text.trim().isEmpty
                   ? null
                   : () async {
                       final targetOld = _editOldTitleCtrl.text.trim();
@@ -689,13 +735,17 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
 
                       if (targetOld.toLowerCase() == targetNew.toLowerCase()) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Eski ve yeni başlık aynı olamaz.')),
+                          const SnackBar(
+                            content: Text('Eski ve yeni başlık aynı olamaz.'),
+                          ),
                         );
                         return;
                       }
 
                       // Dinamik kural var mı kontrol et
-                      final existingRule = appState.findWeeklyKeywordRule(targetOld);
+                      final existingRule = appState.findWeeklyKeywordRule(
+                        targetOld,
+                      );
                       int? choice;
                       if (existingRule != null) {
                         choice = await _showDynamicRulePrompt(
@@ -708,15 +758,23 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
 
                         if (choice == 1) {
                           // Ayrı Dinamik Kayıt Olarak Oluştur
-                          appState.duplicateWeeklyKeywordRule(targetOld, targetNew);
+                          appState.duplicateWeeklyKeywordRule(
+                            targetOld,
+                            targetNew,
+                          );
                         } else if (choice == 2) {
                           // Mevcut Dinamik Kuralı Güncelle
-                          appState.renameWeeklyKeywordRule(targetOld, targetNew);
+                          appState.renameWeeklyKeywordRule(
+                            targetOld,
+                            targetNew,
+                          );
                         }
                         // choice == 3: Dinamik kayıt oluşturmadan devam et
                       }
 
-                      final previousEvents = matchingEvents.map((e) => e.copyWith()).toList();
+                      final previousEvents = matchingEvents
+                          .map((e) => e.copyWith())
+                          .toList();
 
                       // Takvim Etkinliklerini güncelle
                       final updated = appState.batchUpdateEvents(
@@ -757,12 +815,18 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                                 appState.batchRestoreEvents(previousEvents);
                                 appState.batchRestoreMatrixCells(previousCells);
                                 if (choice == 1) {
-                                  final newRule = appState.findWeeklyKeywordRule(targetNew);
+                                  final newRule = appState
+                                      .findWeeklyKeywordRule(targetNew);
                                   if (newRule != null) {
-                                    appState.deleteWeeklyKeywordRule(newRule.id);
+                                    appState.deleteWeeklyKeywordRule(
+                                      newRule.id,
+                                    );
                                   }
                                 } else if (choice == 2) {
-                                  appState.renameWeeklyKeywordRule(targetNew, targetOld);
+                                  appState.renameWeeklyKeywordRule(
+                                    targetNew,
+                                    targetOld,
+                                  );
                                 }
                                 messenger.hideCurrentSnackBar();
                                 messenger.showSnackBar(
@@ -788,7 +852,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               icon: const Icon(Icons.check, size: 18),
               label: Text(
                 '$totalCount Kaydı Güncelle',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -803,7 +870,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
   Widget _buildRepeatTab(AppState appState, bool isDark) {
     final uniqueTitles = appState.getUniqueEventTitles();
     final title = _repeatTitleCtrl.text.trim();
-    final dynRule = title.isEmpty ? null : appState.findWeeklyKeywordRule(title);
+    final dynRule = title.isEmpty
+        ? null
+        : appState.findWeeklyKeywordRule(title);
 
     // Kaç gün etkilenecek hesapla
     int targetDayCount = 0;
@@ -858,9 +927,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               if (q.isEmpty) {
                 return uniqueTitles;
               }
-              return uniqueTitles.where((t) =>
-                  t.toLowerCase().contains(q.toLowerCase()) ||
-                  AppState.isTitleMatch(t, q));
+              return uniqueTitles.where(
+                (t) =>
+                    t.toLowerCase().contains(q.toLowerCase()) ||
+                    AppState.isTitleMatch(t, q),
+              );
             },
             initialValue: TextEditingValue(text: _repeatTitleCtrl.text),
             onSelected: (String selection) {
@@ -868,43 +939,49 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               _autoDetectHoursForTitle(selection, appState);
               setState(() {});
             },
-            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-              return TextField(
-                controller: controller,
-                focusNode: focusNode,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Örn: Sleep',
-                  prefixIcon: const Icon(Icons.title, size: 18),
-                  suffixIcon: controller.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16),
-                          onPressed: () {
-                            controller.clear();
-                            _repeatTitleCtrl.clear();
-                            setState(() {
-                              _repeatDetectedNote = null;
-                            });
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                onChanged: (val) {
-                  _repeatTitleCtrl.text = val;
-                  if (val.trim().isNotEmpty) {
-                    _autoDetectHoursForTitle(val, appState);
-                  } else {
-                    setState(() {
-                      _repeatDetectedNote = null;
-                    });
-                  }
-                  setState(() {});
+            fieldViewBuilder:
+                (context, controller, focusNode, onFieldSubmitted) {
+                  return TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Örn: Sleep',
+                      prefixIcon: const Icon(Icons.title, size: 18),
+                      suffixIcon: controller.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 16),
+                              onPressed: () {
+                                controller.clear();
+                                _repeatTitleCtrl.clear();
+                                setState(() {
+                                  _repeatDetectedNote = null;
+                                });
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onChanged: (val) {
+                      _repeatTitleCtrl.text = val;
+                      if (val.trim().isNotEmpty) {
+                        _autoDetectHoursForTitle(val, appState);
+                      } else {
+                        setState(() {
+                          _repeatDetectedNote = null;
+                        });
+                      }
+                      setState(() {});
+                    },
+                  );
                 },
-              );
-            },
           ),
 
           if (dynRule != null) ...[
@@ -918,7 +995,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               ),
               child: Row(
                 children: [
-                  Icon(Icons.auto_awesome, size: 14, color: Color(dynRule.colorValue)),
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 14,
+                    color: Color(dynRule.colorValue),
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -961,9 +1042,16 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.grey.shade700
+                            : Colors.grey.shade400,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -972,7 +1060,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                         const SizedBox(width: 6),
                         Text(
                           'Başla: ${_repeatStartTime.format(context)}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -996,9 +1087,16 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.grey.shade700
+                            : Colors.grey.shade400,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -1007,7 +1105,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                         const SizedBox(width: 6),
                         Text(
                           'Bitir: ${_repeatEndTime.format(context)}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -1061,35 +1162,62 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 label: const Text('Her Gün', style: TextStyle(fontSize: 11.5)),
                 selected: _repeatFrequency == RepeatFrequencyType.daily,
                 onSelected: (val) {
-                  if (val) setState(() => _repeatFrequency = RepeatFrequencyType.daily);
+                  if (val)
+                    setState(
+                      () => _repeatFrequency = RepeatFrequencyType.daily,
+                    );
                 },
               ),
               ChoiceChip(
-                label: const Text('Hafta İçi (Pzt-Cum)', style: TextStyle(fontSize: 11.5)),
+                label: const Text(
+                  'Hafta İçi (Pzt-Cum)',
+                  style: TextStyle(fontSize: 11.5),
+                ),
                 selected: _repeatFrequency == RepeatFrequencyType.weekdays,
                 onSelected: (val) {
-                  if (val) setState(() => _repeatFrequency = RepeatFrequencyType.weekdays);
+                  if (val)
+                    setState(
+                      () => _repeatFrequency = RepeatFrequencyType.weekdays,
+                    );
                 },
               ),
               ChoiceChip(
-                label: const Text('Hafta Sonu', style: TextStyle(fontSize: 11.5)),
+                label: const Text(
+                  'Hafta Sonu',
+                  style: TextStyle(fontSize: 11.5),
+                ),
                 selected: _repeatFrequency == RepeatFrequencyType.weekends,
                 onSelected: (val) {
-                  if (val) setState(() => _repeatFrequency = RepeatFrequencyType.weekends);
+                  if (val)
+                    setState(
+                      () => _repeatFrequency = RepeatFrequencyType.weekends,
+                    );
                 },
               ),
               ChoiceChip(
-                label: const Text('Haftada Bir', style: TextStyle(fontSize: 11.5)),
+                label: const Text(
+                  'Haftada Bir',
+                  style: TextStyle(fontSize: 11.5),
+                ),
                 selected: _repeatFrequency == RepeatFrequencyType.weekly,
                 onSelected: (val) {
-                  if (val) setState(() => _repeatFrequency = RepeatFrequencyType.weekly);
+                  if (val)
+                    setState(
+                      () => _repeatFrequency = RepeatFrequencyType.weekly,
+                    );
                 },
               ),
               ChoiceChip(
-                label: const Text('Özel Günler', style: TextStyle(fontSize: 11.5)),
+                label: const Text(
+                  'Özel Günler',
+                  style: TextStyle(fontSize: 11.5),
+                ),
                 selected: _repeatFrequency == RepeatFrequencyType.customDays,
                 onSelected: (val) {
-                  if (val) setState(() => _repeatFrequency = RepeatFrequencyType.customDays);
+                  if (val)
+                    setState(
+                      () => _repeatFrequency = RepeatFrequencyType.customDays,
+                    );
                 },
               ),
             ],
@@ -1134,16 +1262,25 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                       setState(() {
                         _repeatStartDate = picked;
                         if (_repeatEndDate.isBefore(_repeatStartDate)) {
-                          _repeatEndDate = _repeatStartDate.add(const Duration(days: 30));
+                          _repeatEndDate = _repeatStartDate.add(
+                            const Duration(days: 30),
+                          );
                         }
                       });
                     }
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.grey.shade700
+                            : Colors.grey.shade400,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -1175,9 +1312,16 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.grey.shade700
+                            : Colors.grey.shade400,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -1214,7 +1358,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   activeColor: Colors.blue,
                   title: const Text(
                     'Takvim (Aylık/Haftalık/Günlük)',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   onChanged: (val) {
                     setState(() => _repeatAddToCalendar = val ?? true);
@@ -1234,9 +1381,12 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 backgroundColor: Colors.blue,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
-              onPressed: title.isEmpty ||
+              onPressed:
+                  title.isEmpty ||
                       targetDayCount == 0 ||
                       (!_repeatAddToCalendar && !_repeatAddToWeeklyMatrix)
                   ? null
@@ -1259,7 +1409,8 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                           : 0xFF2196F3;
                       final tag = dynRule?.linkedTag ?? 'Genel';
                       final projId = dynRule?.linkedProjectId;
-                      final notifOffset = dynRule?.notificationMinutesBefore != null
+                      final notifOffset =
+                          dynRule?.notificationMinutesBefore != null
                           ? [dynRule!.notificationMinutesBefore!]
                           : <int>[];
 
@@ -1309,7 +1460,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                           if (_repeatAddToCalendar) {
                             newEvents.add(
                               Event(
-                                id: IdGenerator.generate(title, date: eventStart),
+                                id: IdGenerator.generate(
+                                  title,
+                                  date: eventStart,
+                                ),
                                 title: title,
                                 from: eventStart,
                                 to: eventEnd,
@@ -1323,29 +1477,42 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
 
                           if (_repeatAddToWeeklyMatrix) {
                             final weekKey = appState.getWeekKeyForDate(cur);
-                            final dayIndex = cur.weekday - 1; // 0 = Pazartesi ... 6 = Pazar
+                            final dayIndex =
+                                cur.weekday - 1; // 0 = Pazartesi ... 6 = Pazar
                             final startH = _repeatStartTime.hour;
                             final endH = _repeatEndTime.hour;
-                            final effectiveEndH = (endH == 0 && startH > 0) ? 24 : endH;
+                            final effectiveEndH = (endH == 0 && startH > 0)
+                                ? 24
+                                : endH;
 
                             if (effectiveEndH > startH) {
                               for (int h = startH; h < effectiveEndH; h++) {
-                                matrixUpdates['${weekKey}_${dayIndex}_$h'] = title;
+                                matrixUpdates['${weekKey}_${dayIndex}_$h'] =
+                                    title;
                               }
                             } else if (effectiveEndH < startH) {
                               // Geceyi aşan aralık (örn: 23:00 - 07:00)
                               for (int h = startH; h < 24; h++) {
-                                matrixUpdates['${weekKey}_${dayIndex}_$h'] = title;
+                                matrixUpdates['${weekKey}_${dayIndex}_$h'] =
+                                    title;
                               }
-                              final nextDay = DateTime(cur.year, cur.month, cur.day + 1);
-                              final nextWkKey = appState.getWeekKeyForDate(nextDay);
+                              final nextDay = DateTime(
+                                cur.year,
+                                cur.month,
+                                cur.day + 1,
+                              );
+                              final nextWkKey = appState.getWeekKeyForDate(
+                                nextDay,
+                              );
                               final nextDayIdx = nextDay.weekday - 1;
                               for (int h = 0; h < effectiveEndH; h++) {
-                                matrixUpdates['${nextWkKey}_${nextDayIdx}_$h'] = title;
+                                matrixUpdates['${nextWkKey}_${nextDayIdx}_$h'] =
+                                    title;
                               }
                             } else {
                               // Tek saatlik blok (örn: 09:00 - 09:00)
-                              matrixUpdates['${weekKey}_${dayIndex}_$startH'] = title;
+                              matrixUpdates['${weekKey}_${dayIndex}_$startH'] =
+                                  title;
                             }
                           }
                         }
@@ -1362,7 +1529,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
 
                       Navigator.pop(context);
                       final addedIds = newEvents.map((e) => e.id).toList();
-                      final addedMatrixKeys = List<String>.from(matrixUpdates.keys);
+                      final addedMatrixKeys = List<String>.from(
+                        matrixUpdates.keys,
+                      );
 
                       final messenger = ScaffoldMessenger.of(context);
                       messenger.hideCurrentSnackBar();
@@ -1420,9 +1589,12 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 _repeatAddToCalendar && _repeatAddToWeeklyMatrix
                     ? '$targetDayCount Güne Tekrarla (Takvim + Haftalık-2)'
                     : (_repeatAddToWeeklyMatrix
-                        ? '$targetDayCount Güne Tekrarla (Haftalık-2 Tablosu)'
-                        : '$targetDayCount Güne Tekrarla (Takvim)'),
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                          ? '$targetDayCount Güne Tekrarla (Haftalık-2 Tablosu)'
+                          : '$targetDayCount Güne Tekrarla (Takvim)'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -1480,7 +1652,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
         : appState.findMatchingMatrixCells(title: title);
 
     final totalDeleteCount = matchingEvents.length + matchingCells.length;
-    final dynRule = title.isEmpty ? null : appState.findWeeklyKeywordRule(title);
+    final dynRule = title.isEmpty
+        ? null
+        : appState.findWeeklyKeywordRule(title);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -1499,43 +1673,55 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               if (q.isEmpty) {
                 return uniqueTitles;
               }
-              return uniqueTitles.where((t) =>
-                  t.toLowerCase().contains(q.toLowerCase()) ||
-                  AppState.isTitleMatch(t, q));
+              return uniqueTitles.where(
+                (t) =>
+                    t.toLowerCase().contains(q.toLowerCase()) ||
+                    AppState.isTitleMatch(t, q),
+              );
             },
             initialValue: TextEditingValue(text: _deleteTitleCtrl.text),
             onSelected: (String selection) {
               _deleteTitleCtrl.text = selection;
               setState(() {});
             },
-            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-              return TextField(
-                controller: controller,
-                focusNode: focusNode,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Örn: Sleep',
-                  prefixIcon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
-                  suffixIcon: controller.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16),
-                          onPressed: () {
-                            controller.clear();
-                            _deleteTitleCtrl.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                onChanged: (val) {
-                  _deleteTitleCtrl.text = val;
-                  setState(() {});
+            fieldViewBuilder:
+                (context, controller, focusNode, onFieldSubmitted) {
+                  return TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Örn: Sleep',
+                      prefixIcon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: Colors.redAccent,
+                      ),
+                      suffixIcon: controller.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 16),
+                              onPressed: () {
+                                controller.clear();
+                                _deleteTitleCtrl.clear();
+                                setState(() {});
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onChanged: (val) {
+                      _deleteTitleCtrl.text = val;
+                      setState(() {});
+                    },
+                  );
                 },
-              );
-            },
           ),
 
           if (title.isNotEmpty) ...[
@@ -1551,10 +1737,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               child: Text(
                 totalDeleteCount > 0
                     ? (matchingEvents.isNotEmpty && matchingCells.isNotEmpty
-                        ? 'Silinecek $totalDeleteCount kayıt eşleşti (${matchingEvents.length} Takvim, ${matchingCells.length} Haftalık-2)'
-                        : (matchingEvents.isNotEmpty
-                            ? 'Silinecek ${matchingEvents.length} Takvim kaydı eşleşti'
-                            : 'Silinecek ${matchingCells.length} Haftalık-2 hücresi eşleşti'))
+                          ? 'Silinecek $totalDeleteCount kayıt eşleşti (${matchingEvents.length} Takvim, ${matchingCells.length} Haftalık-2)'
+                          : (matchingEvents.isNotEmpty
+                                ? 'Silinecek ${matchingEvents.length} Takvim kaydı eşleşti'
+                                : 'Silinecek ${matchingCells.length} Haftalık-2 hücresi eşleşti'))
                     : 'Bu başlıkla kayıt bulunamadı',
                 style: TextStyle(
                   fontSize: 11.5,
@@ -1598,7 +1784,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 activeColor: Colors.red,
                 title: Text(
                   'Sol çekmecedeki "$title" Dinamik Kuralını da sil',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 subtitle: const Text(
                   'İşaretlenirse bu kelime için tanımlanan renk/proje kuralı da kaldırılır.',
@@ -1621,7 +1810,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: totalDeleteCount == 0
                   ? null
@@ -1662,8 +1853,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                         toDate: effectiveTo,
                       );
 
-                      final deletedCells = appState.batchDeleteMatrixCells(title: title);
-                      final grandTotal = deletedEvents.length + deletedCells.length;
+                      final deletedCells = appState.batchDeleteMatrixCells(
+                        title: title,
+                      );
+                      final grandTotal =
+                          deletedEvents.length + deletedCells.length;
 
                       if (context.mounted) {
                         Navigator.pop(context);
@@ -1714,7 +1908,10 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
               icon: const Icon(Icons.delete_forever, size: 18),
               label: Text(
                 '$totalDeleteCount Kaydı Sil',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -1744,21 +1941,30 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
           runSpacing: 4,
           children: [
             ChoiceChip(
-              label: const Text('Tüm Zamanlar', style: TextStyle(fontSize: 11.5)),
+              label: const Text(
+                'Tüm Zamanlar',
+                style: TextStyle(fontSize: 11.5),
+              ),
               selected: currentScope == RecordScopeType.all,
               onSelected: (val) {
                 if (val) onScopeChanged(RecordScopeType.all);
               },
             ),
             ChoiceChip(
-              label: const Text('Şu Tarihten İtibaren', style: TextStyle(fontSize: 11.5)),
+              label: const Text(
+                'Şu Tarihten İtibaren',
+                style: TextStyle(fontSize: 11.5),
+              ),
               selected: currentScope == RecordScopeType.fromNow,
               onSelected: (val) {
                 if (val) onScopeChanged(RecordScopeType.fromNow);
               },
             ),
             ChoiceChip(
-              label: const Text('Tarih Aralığı', style: TextStyle(fontSize: 11.5)),
+              label: const Text(
+                'Tarih Aralığı',
+                style: TextStyle(fontSize: 11.5),
+              ),
               selected: currentScope == RecordScopeType.dateRange,
               onSelected: (val) {
                 if (val) onScopeChanged(RecordScopeType.dateRange);
@@ -1782,7 +1988,9 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                border: Border.all(
+                  color: isDark ? Colors.grey.shade700 : Colors.grey.shade400,
+                ),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
@@ -1815,9 +2023,16 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.grey.shade700
+                            : Colors.grey.shade400,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -1847,9 +2062,16 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      border: Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade400),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.grey.shade700
+                            : Colors.grey.shade400,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
@@ -1872,4 +2094,3 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
     );
   }
 }
-
