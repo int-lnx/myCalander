@@ -4326,15 +4326,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     title = appointment.isSkipped
                                         ? '📊 ${proj.title}: Pas ${appState.getPasCount(proj.id, appointment.sessionDate)}'
                                         : (() {
-                                            final base =
-                                                proj.evaluationType ==
-                                                    'PERCENTAGE'
-                                                ? (appointment.performancePercent !=
-                                                          null
-                                                      ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
-                                                      : (appointment.score > 0
-                                                            ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
-                                                            : '📊 ${proj.title}'))
+                                            final base = proj.evaluationType == 'PERCENTAGE'
+                                                ? (appointment.performancePercent != null
+                                                    ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
+                                                    : (appointment.score > 0
+                                                        ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
+                                                        : '📊 ${proj.title}'))
                                                 : '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan';
                                             if (appointment.isFailedByLimit) {
                                               return '$base (Pas ${appState.getPasCount(proj.id, appointment.sessionDate)})';
@@ -7002,8 +6999,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     }
 
     final bool shouldResetFields = !_isDraftActive || forceNewReset;
-    final bool nextIsTask =
-        isTask ?? (shouldResetFields ? false : _draftIsTask);
+    final bool nextIsTask = isTask ?? (shouldResetFields ? false : _draftIsTask);
     final String defaultTag = nextIsTask
         ? (appState.taskTags.contains('Yapılacaklar')
               ? 'Yapılacaklar'
@@ -7089,8 +7085,11 @@ class _CalendarScreenState extends State<CalendarScreen>
         final double viewTop = pos.pixels;
         final double viewBottom = pos.pixels + pos.viewportDimension;
         if (draftBottomPx + 24.0 > viewBottom) {
-          final double target = (draftBottomPx + 28.0 - pos.viewportDimension)
-              .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+          final double target =
+              (draftBottomPx + 28.0 - pos.viewportDimension).clamp(
+                pos.minScrollExtent,
+                pos.maxScrollExtent,
+              );
           pos.jumpTo(target);
         } else if (draftTopPx - 16.0 < viewTop) {
           final double target = (draftTopPx - 20.0).clamp(
@@ -7119,13 +7118,14 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     // 2. Tüm gün paneline tıklandıysa ilgili günün tarihini döndür
     if (details.targetElement == CalendarElement.allDayPanel) {
-      final d = (appState.calendarView == CalendarView.day)
-          ? (appState.calendarController.displayDate ??
-                details.date ??
-                DateTime.now())
-          : (details.date ??
-                appState.calendarController.displayDate ??
-                DateTime.now());
+      final d =
+          (appState.calendarView == CalendarView.day)
+              ? (appState.calendarController.displayDate ??
+                    details.date ??
+                    DateTime.now())
+              : (details.date ??
+                    appState.calendarController.displayDate ??
+                    DateTime.now());
       return DateTime(d.year, d.month, d.day, 9, 0);
     }
 
@@ -7157,14 +7157,18 @@ class _CalendarScreenState extends State<CalendarScreen>
                       (gridPos.dy / _lastActiveIntervalHeight) * 60.0)
                   .floor();
           final int snappedHour = (rawMinutes ~/ 60).clamp(0, 23);
-          return DateTime(day.year, day.month, day.day, snappedHour, 0);
+          return DateTime(
+            day.year,
+            day.month,
+            day.day,
+            snappedHour,
+            0,
+          );
         }
       }
 
       if (_lastPointerLocalPos != null) {
-        final calDetails = appState
-            .calendarController
-            .getCalendarDetailsAtOffset
+        final calDetails = appState.calendarController.getCalendarDetailsAtOffset
             ?.call(_lastPointerLocalPos!);
         if (calDetails?.date != null) {
           return calDetails!.date;
@@ -7301,9 +7305,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       } else if (!_draftIsTask) {
         _draftTag = rule.linkedTag!;
       }
-      final subMap = _draftIsTask
-          ? appState.taskSubTags
-          : appState.eventSubTags;
+      final subMap = _draftIsTask ? appState.taskSubTags : appState.eventSubTags;
       final subs = subMap[_draftTag] ?? const [];
       if (rule.linkedSubTag != null && subs.contains(rule.linkedSubTag!)) {
         _draftSubTag = rule.linkedSubTag;
@@ -7552,7 +7554,9 @@ class _CalendarScreenState extends State<CalendarScreen>
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(top: BorderSide(color: accentColor, width: 2.5)),
+          border: Border(
+            top: BorderSide(color: accentColor, width: 2.5),
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.18),
@@ -7569,9 +7573,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               onTap: () {
                 setState(() {
                   _draftSheetExpanded = !_draftSheetExpanded;
-                  _draftSheetHeight = _draftSheetExpanded
-                      ? maxHeight
-                      : minHeight;
+                  _draftSheetHeight = _draftSheetExpanded ? maxHeight : minHeight;
                 });
               },
               onVerticalDragUpdate: (details) {
@@ -7624,229 +7626,231 @@ class _CalendarScreenState extends State<CalendarScreen>
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 2, 10, 4),
               child: Row(
-                children: [
-                  // Etkinlik / Görev Seçici
-                  Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.grey.shade800
-                          : Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Etkinlik / Görev Seçici
+                        Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.grey.shade800
+                                : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () {
+                                  if (_draftIsTask) {
+                                    final nextTag =
+                                        appState.eventTags.contains('Genel')
+                                        ? 'Genel'
+                                        : (appState.eventTags.isNotEmpty
+                                              ? appState.eventTags.first
+                                              : 'Genel');
+                                    setState(() {
+                                      _draftIsTask = false;
+                                      _draftTag = nextTag;
+                                      _draftSubTag = null;
+                                      _draftColorValue =
+                                          appState.getEventTagColor(nextTag) ??
+                                          0xFF2196F3;
+                                    });
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: !_draftIsTask
+                                        ? Colors.blue
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.event,
+                                        size: 14,
+                                        color: !_draftIsTask
+                                            ? Colors.white
+                                            : (isDark
+                                                  ? Colors.white70
+                                                  : Colors.black54),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Etkinlik',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: !_draftIsTask
+                                              ? Colors.white
+                                              : (isDark
+                                                    ? Colors.white70
+                                                    : Colors.black54),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () {
+                                  if (!_draftIsTask) {
+                                    final nextTag =
+                                        appState.taskTags.contains(
+                                          'Yapılacaklar',
+                                        )
+                                        ? 'Yapılacaklar'
+                                        : (appState.taskTags.isNotEmpty
+                                              ? appState.taskTags.first
+                                              : 'Yapılacaklar');
+                                    setState(() {
+                                      _draftIsTask = true;
+                                      _draftTag = nextTag;
+                                      _draftSubTag = null;
+                                      _draftColorValue =
+                                          appState.getTaskTagColor(nextTag) ??
+                                          0xFF4CAF50;
+                                    });
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _draftIsTask
+                                        ? Colors.green.shade600
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.task_alt,
+                                        size: 14,
+                                        color: _draftIsTask
+                                            ? Colors.white
+                                            : (isDark
+                                                  ? Colors.white70
+                                                  : Colors.black54),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Görev',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: _draftIsTask
+                                              ? Colors.white
+                                              : (isDark
+                                                    ? Colors.white70
+                                                    : Colors.black54),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        // Detayları Yukarı Kaydır / Aç Butonu
                         InkWell(
                           borderRadius: BorderRadius.circular(8),
                           onTap: () {
-                            if (_draftIsTask) {
-                              final nextTag =
-                                  appState.eventTags.contains('Genel')
-                                  ? 'Genel'
-                                  : (appState.eventTags.isNotEmpty
-                                        ? appState.eventTags.first
-                                        : 'Genel');
-                              setState(() {
-                                _draftIsTask = false;
-                                _draftTag = nextTag;
-                                _draftSubTag = null;
-                                _draftColorValue =
-                                    appState.getEventTagColor(nextTag) ??
-                                    0xFF2196F3;
-                              });
-                            }
+                            setState(() {
+                              _draftSheetExpanded = !_draftSheetExpanded;
+                              _draftSheetHeight = _draftSheetExpanded
+                                  ? maxHeight
+                                  : minHeight;
+                            });
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
+                              horizontal: 8,
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: !_draftIsTask
-                                  ? Colors.blue
-                                  : Colors.transparent,
+                              color: accentColor.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  Icons.event,
-                                  size: 14,
-                                  color: !_draftIsTask
-                                      ? Colors.white
-                                      : (isDark
-                                            ? Colors.white70
-                                            : Colors.black54),
+                                  _draftSheetExpanded
+                                      ? Icons.keyboard_arrow_down
+                                      : Icons.keyboard_arrow_up,
+                                  size: 16,
+                                  color: accentColor,
                                 ),
-                                const SizedBox(width: 4),
                                 Text(
-                                  'Etkinlik',
+                                  _draftSheetExpanded ? 'Küçült' : 'Detaylar',
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: !_draftIsTask
-                                        ? Colors.white
-                                        : (isDark
-                                              ? Colors.white70
-                                              : Colors.black54),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: accentColor,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () {
-                            if (!_draftIsTask) {
-                              final nextTag =
-                                  appState.taskTags.contains('Yapılacaklar')
-                                  ? 'Yapılacaklar'
-                                  : (appState.taskTags.isNotEmpty
-                                        ? appState.taskTags.first
-                                        : 'Yapılacaklar');
-                              setState(() {
-                                _draftIsTask = true;
-                                _draftTag = nextTag;
-                                _draftSubTag = null;
-                                _draftColorValue =
-                                    appState.getTaskTagColor(nextTag) ??
-                                    0xFF4CAF50;
-                              });
-                            }
-                          },
-                          child: Container(
+                        const Spacer(),
+                        // Kaydet Butonu
+                        ElevatedButton.icon(
+                          onPressed: () => _saveInteractiveDraft(appState),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _draftIsTask
+                                ? Colors.green.shade600
+                                : Colors.blue,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
+                              horizontal: 12,
+                              vertical: 6,
                             ),
-                            decoration: BoxDecoration(
-                              color: _draftIsTask
-                                  ? Colors.green.shade600
-                                  : Colors.transparent,
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.task_alt,
-                                  size: 14,
-                                  color: _draftIsTask
-                                      ? Colors.white
-                                      : (isDark
-                                            ? Colors.white70
-                                            : Colors.black54),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'Görev',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: _draftIsTask
-                                        ? Colors.white
-                                        : (isDark
-                                              ? Colors.white70
-                                              : Colors.black54),
-                                  ),
-                                ),
-                              ],
+                          ),
+                          icon: const Icon(Icons.check, size: 16),
+                          label: const Text(
+                            'Kaydet',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
+                        ),
+                        const SizedBox(width: 4),
+                        // Kapat / İptal (İçine bir şey yazmadan kapatılırsa oluşmaz)
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          tooltip: 'Kapat / Vazgeç (Esc)',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 30,
+                            minHeight: 30,
+                          ),
+                          onPressed: _cancelInteractiveDraft,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  // Detayları Yukarı Kaydır / Aç Butonu
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      setState(() {
-                        _draftSheetExpanded = !_draftSheetExpanded;
-                        _draftSheetHeight = _draftSheetExpanded
-                            ? maxHeight
-                            : minHeight;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _draftSheetExpanded
-                                ? Icons.keyboard_arrow_down
-                                : Icons.keyboard_arrow_up,
-                            size: 16,
-                            color: accentColor,
-                          ),
-                          Text(
-                            _draftSheetExpanded ? 'Küçült' : 'Detaylar',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: accentColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  // Kaydet Butonu
-                  ElevatedButton.icon(
-                    onPressed: () => _saveInteractiveDraft(appState),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _draftIsTask
-                          ? Colors.green.shade600
-                          : Colors.blue,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.check, size: 16),
-                    label: const Text(
-                      'Kaydet',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  // Kapat / İptal (İçine bir şey yazmadan kapatılırsa oluşmaz)
-                  IconButton(
-                    icon: const Icon(Icons.close, size: 20),
-                    tooltip: 'Kapat / Vazgeç (Esc)',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 30,
-                      minHeight: 30,
-                    ),
-                    onPressed: _cancelInteractiveDraft,
-                  ),
-                ],
-              ),
-            ),
 
             // ── 2. SATIR: Başlık Adı Alanı ──
             Padding(
@@ -7878,9 +7882,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       color: isDark ? Colors.white38 : Colors.black38,
                     ),
                     prefixIcon: Icon(
-                      _draftIsTask
-                          ? Icons.check_circle_outline
-                          : Icons.edit_calendar,
+                      _draftIsTask ? Icons.check_circle_outline : Icons.edit_calendar,
                       size: 18,
                       color: accentColor,
                     ),
@@ -8161,7 +8163,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: isDark ? Colors.white10 : Colors.grey.shade200,
+                          color: isDark
+                              ? Colors.white10
+                              : Colors.grey.shade200,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -8339,9 +8343,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       // 2. Kategori (Etkinlik vs Görev'e göre farklı liste)
                       Text(
-                        _draftIsTask
-                            ? 'Görev Kategorisi'
-                            : 'Etkinlik Kategorisi',
+                        _draftIsTask ? 'Görev Kategorisi' : 'Etkinlik Kategorisi',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -8452,8 +8454,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       selected: _draftImportance == 0,
                                       visualDensity: VisualDensity.compact,
-                                      onSelected: (_) =>
-                                          setState(() => _draftImportance = 0),
+                                      onSelected: (_) => setState(
+                                        () => _draftImportance = 0,
+                                      ),
                                     ),
                                     ChoiceChip(
                                       label: const Text(
@@ -8462,8 +8465,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       selected: _draftImportance == 1,
                                       visualDensity: VisualDensity.compact,
-                                      onSelected: (_) =>
-                                          setState(() => _draftImportance = 1),
+                                      onSelected: (_) => setState(
+                                        () => _draftImportance = 1,
+                                      ),
                                     ),
                                     ChoiceChip(
                                       label: const Text(
@@ -8472,8 +8476,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       selected: _draftImportance == 2,
                                       visualDensity: VisualDensity.compact,
-                                      onSelected: (_) =>
-                                          setState(() => _draftImportance = 2),
+                                      onSelected: (_) => setState(
+                                        () => _draftImportance = 2,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -8494,8 +8499,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 ),
                                 const SizedBox(height: 6),
                                 DropdownButtonFormField<String?>(
-                                  initialValue:
-                                      activeProjects.any(
+                                  value: activeProjects.any(
                                         (p) => p.id == _draftProjectId,
                                       )
                                       ? _draftProjectId
@@ -8773,8 +8777,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                         const SizedBox(height: 4),
                         DropdownButtonFormField<String?>(
-                          initialValue:
-                              appState.tasks.any(
+                          value: appState.tasks.any(
                                 (t) => t.id == _draftSuperTaskId,
                               )
                               ? _draftSuperTaskId
@@ -9029,7 +9032,10 @@ class _CalendarScreenState extends State<CalendarScreen>
     return result;
   }
 
-  String _computeDataSourceSignature(List<dynamic> items, CalendarView view) {
+  String _computeDataSourceSignature(
+    List<dynamic> items,
+    CalendarView view,
+  ) {
     final StringBuffer buf = StringBuffer()
       ..write(view.index)
       ..write('#')
@@ -9203,996 +9209,216 @@ class _CalendarScreenState extends State<CalendarScreen>
                   final remainingEvents = 0;
                   final remainingTasks = 0;
 
-                  return SafeArea(
-                    child: Container(
-                      padding: EdgeInsets.only(
-                        left: 16,
-                        right: 16,
-                        top: 16,
-                        bottom: MediaQuery.of(context).padding.bottom + 16,
+              return SafeArea(
+                child: Container(
+                  padding: EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    top: 16,
+                    bottom: MediaQuery.of(context).padding.bottom + 16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${date.day}/${date.month}/${date.year} Tüm Gün Planları',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${date.day}/${date.month}/${date.year} Tüm Gün Planları',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Expanded(
-                            child: displayItems.isEmpty
-                                ? const Center(child: Text('Plan yok'))
-                                : Scrollbar(
-                                    thumbVisibility: true,
-                                    child: ListView.builder(
-                                      itemCount: displayItems.length,
-                                      itemBuilder: (context, index) {
-                                        final item = displayItems[index];
-                                        if (item is Event) {
-                                          return Card(
-                                            elevation: 0,
-                                            margin: const EdgeInsets.symmetric(
-                                              vertical: 6,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              side: BorderSide(
-                                                color: Colors.grey.shade200,
-                                                width: 1,
-                                              ),
-                                            ),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(
-                                                12.0,
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: displayItems.isEmpty
+                            ? const Center(child: Text('Plan yok'))
+                            : Scrollbar(
+                                thumbVisibility: true,
+                                child: ListView.builder(
+                                  itemCount: displayItems.length,
+                                  itemBuilder: (context, index) {
+                                    final item = displayItems[index];
+                                    if (item is Event) {
+                                      return Card(
+                                        elevation: 0,
+                                        margin: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          side: BorderSide(
+                                            color: Colors.grey.shade200,
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12.0),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
                                                 children: [
-                                                  Row(
-                                                    children: [
-                                                      Padding(
-                                                        padding:
-                                                            const EdgeInsets.only(
-                                                              left: 4.0,
-                                                              right: 8.0,
-                                                            ),
-                                                        child: Icon(
-                                                          Icons.event,
-                                                          color: Color(
-                                                            item.colorValue,
-                                                          ),
-                                                          size: 20,
-                                                        ),
-                                                      ),
-                                                      Expanded(
-                                                        child:
-                                                            _buildSheetItemSubtitle(
-                                                              item,
-                                                              appState,
-                                                            ) ??
-                                                            const SizedBox.shrink(),
-                                                      ),
-                                                      IconButton(
-                                                        icon: Icon(
-                                                          item.isHidden
-                                                              ? Icons.visibility
-                                                              : Icons
-                                                                    .visibility_off,
-                                                          size: 20,
-                                                          color: Colors.orange,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          appState.hideEvent(
-                                                            item.id,
-                                                            !item.isHidden,
-                                                          );
-                                                          _showUndoSnackBar(
-                                                            item.isHidden
-                                                                ? '"${item.title}" gösterildi'
-                                                                : '"${item.title}" gizlendi',
-                                                            () {
-                                                              appState.hideEvent(
-                                                                item.id,
-                                                                item.isHidden,
-                                                              );
-                                                            },
-                                                          );
-                                                        },
-                                                      ),
-                                                      IconButton(
-                                                        icon: const Icon(
-                                                          Icons.edit,
-                                                          size: 20,
-                                                          color:
-                                                              Colors.blueGrey,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          final originalItem =
-                                                              _getOriginalItem(
-                                                                item,
-                                                                appState,
-                                                              );
-                                                          final hasRecurrence =
-                                                              originalItem
-                                                                      .recurrenceRule !=
-                                                                  null &&
-                                                              originalItem
-                                                                  .recurrenceRule!
-                                                                  .isNotEmpty;
-                                                          if (hasRecurrence) {
-                                                            _handleRecurringAction(
-                                                              context,
-                                                              originalItem,
-                                                              date,
-                                                              false,
-                                                            );
-                                                          } else {
-                                                            _pushRouteWithSnapshotUndo(
-                                                              appState:
-                                                                  appState,
-                                                              actionLabel:
-                                                                  '"${originalItem.title}" düzenlendi',
-                                                              builder: (context) =>
-                                                                  EventFormScreen(
-                                                                    existingEvent:
-                                                                        originalItem,
-                                                                  ),
-                                                            );
-                                                          }
-                                                        },
-                                                      ),
-                                                      IconButton(
-                                                        icon: const Icon(
-                                                          Icons.delete,
-                                                          size: 20,
-                                                          color: Colors.red,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          final originalItem =
-                                                              _getOriginalItem(
-                                                                item,
-                                                                appState,
-                                                              );
-                                                          final hasRecurrence =
-                                                              originalItem
-                                                                      .recurrenceRule !=
-                                                                  null &&
-                                                              originalItem
-                                                                  .recurrenceRule!
-                                                                  .isNotEmpty;
-                                                          if (hasRecurrence) {
-                                                            _handleRecurringAction(
-                                                              context,
-                                                              originalItem,
-                                                              date,
-                                                              true,
-                                                            );
-                                                          } else {
-                                                            final deleted =
-                                                                originalItem;
-                                                            appState
-                                                                .deleteEvent(
-                                                                  originalItem
-                                                                      .id,
-                                                                );
-                                                            _showUndoSnackBar(
-                                                              '"${deleted.title}" silindi',
-                                                              () {
-                                                                appState
-                                                                    .addEvent(
-                                                                      deleted,
-                                                                    );
-                                                              },
-                                                            );
-                                                          }
-                                                        },
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 8),
                                                   Padding(
                                                     padding:
                                                         const EdgeInsets.only(
                                                           left: 4.0,
+                                                          right: 8.0,
                                                         ),
-                                                    child: Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Text(
-                                                          item.title,
-                                                          style:
-                                                              const TextStyle(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                                fontSize: 15,
-                                                              ),
-                                                        ),
-                                                        if (item
-                                                            .description
-                                                            .isNotEmpty) ...[
-                                                          const SizedBox(
-                                                            height: 4,
-                                                          ),
-                                                          Text(
-                                                            item.description,
-                                                            style: TextStyle(
-                                                              fontSize: 13,
-                                                              color: Colors
-                                                                  .grey
-                                                                  .shade600,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          );
-                                        } else if (item is TaskItem) {
-                                          final bool isAnimating =
-                                              animatingTaskIds.contains(
-                                                item.id,
-                                              );
-                                          final bool effectiveCompleted =
-                                              isAnimating
-                                              ? (animatingTargetState[item
-                                                        .id] ??
-                                                    !item.isCompleted)
-                                              : item.isCompleted;
-                                          final bool isDarkSheet =
-                                              Theme.of(context).brightness ==
-                                              Brightness.dark;
-                                          final Color checkColor = Color(
-                                            item.colorValue,
-                                          );
-                                          final bool isOtherDayRetained =
-                                              sessionRetainedTaskIds.contains(
-                                                item.id,
-                                              ) &&
-                                              item.from != null &&
-                                              DateTime(
-                                                    item.from!.year,
-                                                    item.from!.month,
-                                                    item.from!.day,
-                                                  ) !=
-                                                  DateTime(
-                                                    date.year,
-                                                    date.month,
-                                                    date.day,
-                                                  );
-
-                                          return AnimatedContainer(
-                                            duration: const Duration(
-                                              milliseconds: 450,
-                                            ),
-                                            curve: Curves.easeInOut,
-                                            margin: const EdgeInsets.symmetric(
-                                              vertical: 6,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color:
-                                                  isAnimating &&
-                                                      effectiveCompleted
-                                                  ? (isDarkSheet
-                                                        ? Colors.green.shade900
-                                                              .withValues(
-                                                                alpha: 0.35,
-                                                              )
-                                                        : Colors.green.shade50)
-                                                  : (effectiveCompleted
-                                                        ? (isDarkSheet
-                                                              ? Colors
-                                                                    .grey
-                                                                    .shade900
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.55,
-                                                                    )
-                                                              : Colors
-                                                                    .grey
-                                                                    .shade100)
-                                                        : Theme.of(
-                                                            context,
-                                                          ).cardColor),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              border: Border.all(
-                                                color:
-                                                    isAnimating &&
-                                                        effectiveCompleted
-                                                    ? Colors.green.shade400
-                                                    : (isDarkSheet
-                                                          ? Colors.grey.shade800
-                                                          : Colors
-                                                                .grey
-                                                                .shade200),
-                                                width:
-                                                    isAnimating &&
-                                                        effectiveCompleted
-                                                    ? 1.5
-                                                    : 1,
-                                              ),
-                                            ),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(
-                                                12.0,
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Row(
-                                                    children: [
-                                                      GestureDetector(
-                                                        behavior:
-                                                            HitTestBehavior
-                                                                .opaque,
-                                                        onTap: () async {
-                                                          if (animatingTaskIds
-                                                              .contains(
-                                                                item.id,
-                                                              )) {
-                                                            return;
-                                                          }
-                                                          final bool
-                                                          targetDone =
-                                                              !item.isCompleted;
-                                                          sheetSetState(() {
-                                                            animatingTaskIds
-                                                                .add(item.id);
-                                                            animatingTargetState[item
-                                                                    .id] =
-                                                                targetDone;
-                                                          });
-                                                          await Future.delayed(
-                                                            Duration(
-                                                              milliseconds:
-                                                                  targetDone
-                                                                  ? 900
-                                                                  : 650,
-                                                            ),
-                                                          );
-                                                          if (!sheetContext
-                                                              .mounted) {
-                                                            return;
-                                                          }
-                                                          final String?
-                                                          affectedId = appState
-                                                              .toggleTaskCompletion(
-                                                                item.id,
-                                                              );
-                                                          sheetSetState(() {
-                                                            animatingTaskIds
-                                                                .remove(
-                                                                  item.id,
-                                                                );
-                                                            animatingTargetState
-                                                                .remove(
-                                                                  item.id,
-                                                                );
-                                                            if (affectedId !=
-                                                                null) {
-                                                              sessionRetainedTaskIds
-                                                                  .add(
-                                                                    affectedId,
-                                                                  );
-                                                            }
-                                                          });
-                                                        },
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets.only(
-                                                                right: 10.0,
-                                                                top: 2.0,
-                                                                bottom: 2.0,
-                                                              ),
-                                                          child: AnimatedContainer(
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      380,
-                                                                ),
-                                                            curve: Curves
-                                                                .easeInOut,
-                                                            width: 22,
-                                                            height: 22,
-                                                            decoration: BoxDecoration(
-                                                              borderRadius:
-                                                                  BorderRadius.circular(
-                                                                    5,
-                                                                  ),
-                                                              color:
-                                                                  effectiveCompleted
-                                                                  ? checkColor
-                                                                  : Colors
-                                                                        .transparent,
-                                                              border: Border.all(
-                                                                color:
-                                                                    effectiveCompleted
-                                                                    ? checkColor
-                                                                    : Colors
-                                                                          .grey
-                                                                          .shade500,
-                                                                width: 2,
-                                                              ),
-                                                            ),
-                                                            child: AnimatedScale(
-                                                              scale:
-                                                                  effectiveCompleted
-                                                                  ? 1.0
-                                                                  : 0.0,
-                                                              duration:
-                                                                  const Duration(
-                                                                    milliseconds:
-                                                                        350,
-                                                                  ),
-                                                              curve: Curves
-                                                                  .easeOutBack,
-                                                              child: const Icon(
-                                                                Icons.check,
-                                                                size: 15,
-                                                                color: Colors
-                                                                    .white,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
+                                                    child: Icon(
+                                                      Icons.event,
+                                                      color: Color(
+                                                        item.colorValue,
                                                       ),
-                                                      Expanded(
-                                                        child:
-                                                            _buildSheetItemSubtitle(
-                                                              item,
-                                                              appState,
-                                                            ) ??
-                                                            const SizedBox.shrink(),
-                                                      ),
-                                                      if (isAnimating &&
-                                                          effectiveCompleted)
-                                                        Container(
-                                                          margin:
-                                                              const EdgeInsets.only(
-                                                                right: 4,
-                                                              ),
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 8,
-                                                                vertical: 3,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: Colors
-                                                                .green
-                                                                .shade600,
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  10,
-                                                                ),
-                                                          ),
-                                                          child: const Text(
-                                                            'Yapıldı ✓',
-                                                            style: TextStyle(
-                                                              color:
-                                                                  Colors.white,
-                                                              fontSize: 11,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      if (!isAnimating &&
-                                                          isOtherDayRetained &&
-                                                          effectiveCompleted &&
-                                                          item.from != null)
-                                                        Container(
-                                                          margin:
-                                                              const EdgeInsets.only(
-                                                                right: 4,
-                                                              ),
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 6,
-                                                                vertical: 2,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: Colors
-                                                                .grey
-                                                                .shade300
-                                                                .withValues(
-                                                                  alpha:
-                                                                      isDarkSheet
-                                                                      ? 0.2
-                                                                      : 0.7,
-                                                                ),
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  8,
-                                                                ),
-                                                          ),
-                                                          child: Text(
-                                                            '${item.from!.day}.${item.from!.month}',
-                                                            style: TextStyle(
-                                                              fontSize: 10.5,
-                                                              color: isDarkSheet
-                                                                  ? Colors
-                                                                        .grey
-                                                                        .shade300
-                                                                  : Colors
-                                                                        .grey
-                                                                        .shade700,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      IconButton(
-                                                        icon: Icon(
-                                                          item.isHidden
-                                                              ? Icons.visibility
-                                                              : Icons
-                                                                    .visibility_off,
-                                                          size: 20,
-                                                          color: Colors.orange,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          appState.hideTask(
-                                                            item.id,
-                                                            !item.isHidden,
-                                                          );
-                                                          _showUndoSnackBar(
-                                                            item.isHidden
-                                                                ? '"${item.title}" gösterildi'
-                                                                : '"${item.title}" gizlendi',
-                                                            () {
-                                                              appState.hideTask(
-                                                                item.id,
-                                                                item.isHidden,
-                                                              );
-                                                            },
-                                                          );
-                                                        },
-                                                      ),
-                                                      IconButton(
-                                                        icon: const Icon(
-                                                          Icons.edit,
-                                                          size: 20,
-                                                          color:
-                                                              Colors.blueGrey,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          final originalItem =
-                                                              _getOriginalItem(
-                                                                item,
-                                                                appState,
-                                                              );
-                                                          final hasRecurrence =
-                                                              !originalItem
-                                                                  .isCompleted &&
-                                                              originalItem
-                                                                      .recurrenceRule !=
-                                                                  null &&
-                                                              originalItem
-                                                                  .recurrenceRule!
-                                                                  .isNotEmpty;
-                                                          if (hasRecurrence) {
-                                                            _handleRecurringAction(
-                                                              context,
-                                                              originalItem,
-                                                              date,
-                                                              false,
-                                                            );
-                                                          } else {
-                                                            _pushRouteWithSnapshotUndo(
-                                                              appState:
-                                                                  appState,
-                                                              actionLabel:
-                                                                  '"${originalItem.title}" düzenlendi',
-                                                              builder: (context) =>
-                                                                  TaskFormScreen(
-                                                                    existingTask:
-                                                                        originalItem,
-                                                                  ),
-                                                            );
-                                                          }
-                                                        },
-                                                      ),
-                                                      IconButton(
-                                                        icon: const Icon(
-                                                          Icons.delete,
-                                                          size: 20,
-                                                          color: Colors.red,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          final originalItem =
-                                                              _getOriginalItem(
-                                                                item,
-                                                                appState,
-                                                              );
-                                                          final hasRecurrence =
-                                                              !originalItem
-                                                                  .isCompleted &&
-                                                              originalItem
-                                                                      .recurrenceRule !=
-                                                                  null &&
-                                                              originalItem
-                                                                  .recurrenceRule!
-                                                                  .isNotEmpty;
-                                                          if (hasRecurrence) {
-                                                            _handleRecurringAction(
-                                                              context,
-                                                              originalItem,
-                                                              date,
-                                                              true,
-                                                            );
-                                                          } else {
-                                                            final deleted =
-                                                                originalItem;
-                                                            appState.deleteTask(
-                                                              originalItem.id,
-                                                            );
-                                                            _showUndoSnackBar(
-                                                              '"${deleted.title}" silindi',
-                                                              () {
-                                                                appState
-                                                                    .addTask(
-                                                                      deleted,
-                                                                    );
-                                                              },
-                                                            );
-                                                          }
-                                                        },
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          left: 4.0,
-                                                        ),
-                                                    child: AnimatedOpacity(
-                                                      duration: const Duration(
-                                                        milliseconds: 450,
-                                                      ),
-                                                      opacity:
-                                                          effectiveCompleted
-                                                          ? 0.58
-                                                          : 1.0,
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          AnimatedDefaultTextStyle(
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      450,
-                                                                ),
-                                                            style: TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold,
-                                                              fontSize: 15,
-                                                              color:
-                                                                  effectiveCompleted
-                                                                  ? Colors.grey
-                                                                  : (isDarkSheet
-                                                                        ? Colors
-                                                                              .white
-                                                                        : Colors
-                                                                              .black87),
-                                                              decoration:
-                                                                  effectiveCompleted
-                                                                  ? TextDecoration
-                                                                        .lineThrough
-                                                                  : TextDecoration
-                                                                        .none,
-                                                            ),
-                                                            child: Text(
-                                                              item.id.startsWith(
-                                                                    'rollover_',
-                                                                  )
-                                                                  ? (item.title.startsWith(
-                                                                          '⚠️',
-                                                                        )
-                                                                        ? item.title
-                                                                        : '⚠️ ${item.title}')
-                                                                  : item.title,
-                                                            ),
-                                                          ),
-                                                          if (item
-                                                              .details
-                                                              .isNotEmpty) ...[
-                                                            const SizedBox(
-                                                              height: 4,
-                                                            ),
-                                                            Text(
-                                                              item.details,
-                                                              style: TextStyle(
-                                                                fontSize: 13,
-                                                                color: Colors
-                                                                    .grey
-                                                                    .shade600,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          );
-                                        } else if (item is ProjectEvaluation) {
-                                          Project? linkedProject;
-                                          try {
-                                            linkedProject = appState.projects
-                                                .firstWhere(
-                                                  (p) => p.id == item.projectId,
-                                                );
-                                          } catch (_) {}
-                                          final titleText =
-                                              linkedProject != null
-                                              ? (item.isSkipped
-                                                    ? '📊 ${linkedProject.title}: Pas ${appState.getPasCount(linkedProject.id, item.sessionDate)}'
-                                                    : (linkedProject
-                                                                  .evaluationType ==
-                                                              'PERCENTAGE'
-                                                          ? (item.performancePercent !=
-                                                                    null
-                                                                ? '📊 ${linkedProject.title}: %${item.performancePercent!.toStringAsFixed(0)}'
-                                                                : (item.score >
-                                                                          0
-                                                                      ? '📊 ${linkedProject.title}: %${item.score.toStringAsFixed(0)}'
-                                                                      : '📊 ${linkedProject.title}'))
-                                                          : '📊 ${linkedProject.title}: ${item.score.toStringAsFixed(0)} Puan'))
-                                              : '📊 Değerlendirme';
-                                          final color = linkedProject != null
-                                              ? (item.isSkipped
-                                                    ? Colors.red.shade400
-                                                    : Color(
-                                                        linkedProject
-                                                            .colorValue,
-                                                      ))
-                                              : Colors.blue;
-                                          return ListTile(
-                                            leading: Icon(
-                                              Icons.bar_chart,
-                                              color: color,
-                                            ),
-                                            title: Text(titleText),
-                                            trailing: linkedProject != null
-                                                ? IconButton(
-                                                    icon: const Icon(
-                                                      Icons.edit,
                                                       size: 20,
+                                                    ),
+                                                  ),
+                                                  Expanded(
+                                                    child:
+                                                        _buildSheetItemSubtitle(
+                                                          item,
+                                                          appState,
+                                                        ) ??
+                                                        const SizedBox.shrink(),
+                                                  ),
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      item.isHidden
+                                                          ? Icons.visibility
+                                                          : Icons
+                                                                .visibility_off,
+                                                      size: 20,
+                                                      color: Colors.orange,
                                                     ),
                                                     onPressed: () {
                                                       Navigator.pop(context);
-                                                      _showProjectEvaluationDialog(
-                                                        context,
-                                                        linkedProject!,
-                                                        item.sessionDate,
+                                                      appState.hideEvent(
+                                                        item.id,
+                                                        !item.isHidden,
+                                                      );
+                                                      _showUndoSnackBar(
+                                                        item.isHidden
+                                                            ? '"${item.title}" gösterildi'
+                                                            : '"${item.title}" gizlendi',
+                                                        () {
+                                                          appState.hideEvent(
+                                                            item.id,
+                                                            item.isHidden,
+                                                          );
+                                                        },
                                                       );
                                                     },
-                                                  )
-                                                : null,
-                                            onTap: () {
-                                              Navigator.pop(context);
-                                              _showItemDetailsDialog(
-                                                context,
-                                                item,
-                                                tappedDate: date,
-                                              );
-                                            },
-                                          );
-                                        } else if (item is Serit) {
-                                          return Card(
-                                            elevation: 0,
-                                            margin: const EdgeInsets.symmetric(
-                                              vertical: 6,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              side: BorderSide(
-                                                color: Colors.grey.shade200,
-                                                width: 1,
-                                              ),
-                                            ),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(
-                                                12.0,
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Row(
-                                                    children: [
-                                                      Checkbox(
-                                                        value: item.isCompleted,
-                                                        activeColor: Color(
-                                                          item.colorValue,
-                                                        ),
-                                                        onChanged: (bool? val) {
-                                                          appState.updateSerit(
-                                                            item.copyWith(
-                                                              isCompleted:
-                                                                  val ?? false,
-                                                            ),
-                                                          );
-                                                        },
-                                                      ),
-                                                      Expanded(
-                                                        child: Column(
-                                                          crossAxisAlignment:
-                                                              CrossAxisAlignment
-                                                                  .start,
-                                                          children: [
-                                                            Text(
-                                                              'Katman: ${item.title}',
-                                                              style: TextStyle(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                                fontSize: 15,
-                                                                decoration:
-                                                                    item.isCompleted
-                                                                    ? TextDecoration
-                                                                          .lineThrough
-                                                                    : null,
-                                                              ),
-                                                            ),
-                                                            Text(
-                                                              '${item.startDate.day}/${item.startDate.month}/${item.startDate.year} - ${item.endDate.day}/${item.endDate.month}/${item.endDate.year}',
-                                                              style:
-                                                                  const TextStyle(
-                                                                    fontSize:
-                                                                        11,
-                                                                    color: Colors
-                                                                        .grey,
-                                                                  ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      IconButton(
-                                                        icon: Icon(
-                                                          item.isVisible
-                                                              ? Icons.visibility
-                                                              : Icons
-                                                                    .visibility_off,
-                                                          size: 20,
-                                                          color: Colors.orange,
-                                                        ),
-                                                        onPressed: () {
-                                                          appState.updateSerit(
-                                                            item.copyWith(
-                                                              isVisible: !item
-                                                                  .isVisible,
-                                                            ),
-                                                          );
-                                                        },
-                                                      ),
-                                                      IconButton(
-                                                        icon: const Icon(
-                                                          Icons.edit,
-                                                          size: 20,
-                                                          color:
-                                                              Colors.blueGrey,
-                                                        ),
-                                                        onPressed: () {
-                                                          Navigator.pop(
-                                                            context,
-                                                          );
-                                                          AllTimelineScreen.showSeritFormDialog(
-                                                            context,
-                                                            appState,
-                                                            existingSerit: item,
-                                                          );
-                                                        },
-                                                      ),
-                                                      IconButton(
-                                                        icon: const Icon(
-                                                          Icons.delete,
-                                                          size: 20,
-                                                          color: Colors.red,
-                                                        ),
-                                                        onPressed: () {
-                                                          showDialog(
-                                                            context: context,
-                                                            builder: (context) => AlertDialog(
-                                                              title: const Text(
-                                                                'Şeriti Sil',
-                                                              ),
-                                                              content: const Text(
-                                                                'Bu şeriti silmek istediğinize emin misiniz?',
-                                                              ),
-                                                              actions: [
-                                                                TextButton(
-                                                                  onPressed: () =>
-                                                                      Navigator.pop(
-                                                                        context,
-                                                                      ),
-                                                                  child:
-                                                                      const Text(
-                                                                        'İptal',
-                                                                      ),
-                                                                ),
-                                                                ElevatedButton(
-                                                                  onPressed: () {
-                                                                    appState
-                                                                        .deleteSerit(
-                                                                          item.id,
-                                                                        );
-                                                                    Navigator.pop(
-                                                                      context,
-                                                                    ); // Close dialog
-                                                                    Navigator.pop(
-                                                                      context,
-                                                                    ); // Close bottom sheet
-                                                                  },
-                                                                  style: ElevatedButton.styleFrom(
-                                                                    backgroundColor:
-                                                                        Colors
-                                                                            .red,
-                                                                    foregroundColor:
-                                                                        Colors
-                                                                            .white,
-                                                                  ),
-                                                                  child:
-                                                                      const Text(
-                                                                        'Sil',
-                                                                      ),
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          );
-                                                        },
-                                                      ),
-                                                    ],
                                                   ),
-                                                  if (item
-                                                      .description
-                                                      .isNotEmpty) ...[
-                                                    const SizedBox(height: 4),
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            left: 48.0,
-                                                          ),
-                                                      child: Text(
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons.edit,
+                                                      size: 20,
+                                                      color: Colors.blueGrey,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      final originalItem =
+                                                          _getOriginalItem(
+                                                            item,
+                                                            appState,
+                                                          );
+                                                      final hasRecurrence =
+                                                          originalItem
+                                                                  .recurrenceRule !=
+                                                              null &&
+                                                          originalItem
+                                                              .recurrenceRule!
+                                                              .isNotEmpty;
+                                                      if (hasRecurrence) {
+                                                        _handleRecurringAction(
+                                                          context,
+                                                          originalItem,
+                                                          date,
+                                                          false,
+                                                        );
+                                                      } else {
+                                                        _pushRouteWithSnapshotUndo(
+                                                          appState: appState,
+                                                          actionLabel:
+                                                              '"${originalItem.title}" düzenlendi',
+                                                          builder: (context) =>
+                                                              EventFormScreen(
+                                                                existingEvent:
+                                                                    originalItem,
+                                                              ),
+                                                        );
+                                                      }
+                                                    },
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons.delete,
+                                                      size: 20,
+                                                      color: Colors.red,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      final originalItem =
+                                                          _getOriginalItem(
+                                                            item,
+                                                            appState,
+                                                          );
+                                                      final hasRecurrence =
+                                                          originalItem
+                                                                  .recurrenceRule !=
+                                                              null &&
+                                                          originalItem
+                                                              .recurrenceRule!
+                                                              .isNotEmpty;
+                                                      if (hasRecurrence) {
+                                                        _handleRecurringAction(
+                                                          context,
+                                                          originalItem,
+                                                          date,
+                                                          true,
+                                                        );
+                                                      } else {
+                                                        final deleted =
+                                                            originalItem;
+                                                        appState.deleteEvent(
+                                                          originalItem.id,
+                                                        );
+                                                        _showUndoSnackBar(
+                                                          '"${deleted.title}" silindi',
+                                                          () {
+                                                            appState.addEvent(
+                                                              deleted,
+                                                            );
+                                                          },
+                                                        );
+                                                      }
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  left: 4.0,
+                                                ),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      item.title,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 15,
+                                                      ),
+                                                    ),
+                                                    if (item
+                                                        .description
+                                                        .isNotEmpty) ...[
+                                                      const SizedBox(height: 4),
+                                                      Text(
                                                         item.description,
                                                         style: TextStyle(
                                                           fontSize: 13,
@@ -10201,57 +9427,759 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                               .shade600,
                                                         ),
                                                       ),
-                                                    ),
+                                                    ],
                                                   ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    } else if (item is TaskItem) {
+                                      final bool isAnimating =
+                                          animatingTaskIds.contains(item.id);
+                                      final bool effectiveCompleted = isAnimating
+                                          ? (animatingTargetState[item.id] ??
+                                                !item.isCompleted)
+                                          : item.isCompleted;
+                                      final bool isDarkSheet =
+                                          Theme.of(context).brightness ==
+                                          Brightness.dark;
+                                      final Color checkColor = Color(
+                                        item.colorValue,
+                                      );
+                                      final bool isOtherDayRetained =
+                                          sessionRetainedTaskIds.contains(
+                                            item.id,
+                                          ) &&
+                                          item.from != null &&
+                                          DateTime(
+                                                item.from!.year,
+                                                item.from!.month,
+                                                item.from!.day,
+                                              ) !=
+                                              DateTime(
+                                                date.year,
+                                                date.month,
+                                                date.day,
+                                              );
+
+                                      return AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 450,
+                                        ),
+                                        curve: Curves.easeInOut,
+                                        margin: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isAnimating &&
+                                                  effectiveCompleted
+                                              ? (isDarkSheet
+                                                    ? Colors.green.shade900
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          )
+                                                    : Colors.green.shade50)
+                                              : (effectiveCompleted
+                                                    ? (isDarkSheet
+                                                          ? Colors.grey.shade900
+                                                                .withValues(
+                                                                  alpha: 0.55,
+                                                                )
+                                                          : Colors
+                                                                .grey
+                                                                .shade100)
+                                                    : Theme.of(
+                                                        context,
+                                                      ).cardColor),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          border: Border.all(
+                                            color: isAnimating &&
+                                                    effectiveCompleted
+                                                ? Colors.green.shade400
+                                                : (isDarkSheet
+                                                      ? Colors.grey.shade800
+                                                      : Colors.grey.shade200),
+                                            width: isAnimating &&
+                                                    effectiveCompleted
+                                                ? 1.5
+                                                : 1,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12.0),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  GestureDetector(
+                                                    behavior: HitTestBehavior
+                                                        .opaque,
+                                                    onTap: () async {
+                                                      if (animatingTaskIds
+                                                          .contains(item.id)) {
+                                                        return;
+                                                      }
+                                                      final bool targetDone =
+                                                          !item.isCompleted;
+                                                      sheetSetState(() {
+                                                        animatingTaskIds.add(
+                                                          item.id,
+                                                        );
+                                                        animatingTargetState[item
+                                                                .id] =
+                                                            targetDone;
+                                                      });
+                                                      await Future.delayed(
+                                                        Duration(
+                                                          milliseconds:
+                                                              targetDone
+                                                              ? 900
+                                                              : 650,
+                                                        ),
+                                                      );
+                                                      if (!sheetContext
+                                                          .mounted) {
+                                                        return;
+                                                      }
+                                                      final String? affectedId =
+                                                          appState
+                                                              .toggleTaskCompletion(
+                                                                item.id,
+                                                              );
+                                                      sheetSetState(() {
+                                                        animatingTaskIds.remove(
+                                                          item.id,
+                                                        );
+                                                        animatingTargetState
+                                                            .remove(item.id);
+                                                        if (affectedId !=
+                                                            null) {
+                                                          sessionRetainedTaskIds
+                                                              .add(affectedId);
+                                                        }
+                                                      });
+                                                    },
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            right: 10.0,
+                                                            top: 2.0,
+                                                            bottom: 2.0,
+                                                          ),
+                                                      child: AnimatedContainer(
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds: 380,
+                                                            ),
+                                                        curve: Curves.easeInOut,
+                                                        width: 22,
+                                                        height: 22,
+                                                        decoration: BoxDecoration(
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                5,
+                                                              ),
+                                                          color:
+                                                              effectiveCompleted
+                                                              ? checkColor
+                                                              : Colors
+                                                                    .transparent,
+                                                          border: Border.all(
+                                                            color:
+                                                                effectiveCompleted
+                                                                ? checkColor
+                                                                : Colors
+                                                                      .grey
+                                                                      .shade500,
+                                                            width: 2,
+                                                          ),
+                                                        ),
+                                                        child: AnimatedScale(
+                                                          scale:
+                                                              effectiveCompleted
+                                                              ? 1.0
+                                                              : 0.0,
+                                                          duration:
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    350,
+                                                              ),
+                                                          curve: Curves
+                                                              .easeOutBack,
+                                                          child: const Icon(
+                                                            Icons.check,
+                                                            size: 15,
+                                                            color: Colors.white,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Expanded(
+                                                    child:
+                                                        _buildSheetItemSubtitle(
+                                                          item,
+                                                          appState,
+                                                        ) ??
+                                                        const SizedBox.shrink(),
+                                                  ),
+                                                  if (isAnimating &&
+                                                      effectiveCompleted)
+                                                    Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                            right: 4,
+                                                          ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 8,
+                                                            vertical: 3,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors
+                                                            .green
+                                                            .shade600,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              10,
+                                                            ),
+                                                      ),
+                                                      child: const Text(
+                                                        'Yapıldı ✓',
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (!isAnimating &&
+                                                      isOtherDayRetained &&
+                                                      effectiveCompleted &&
+                                                      item.from != null)
+                                                    Container(
+                                                      margin:
+                                                          const EdgeInsets.only(
+                                                            right: 4,
+                                                          ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 2,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors
+                                                            .grey
+                                                            .shade300
+                                                            .withValues(
+                                                              alpha: isDarkSheet
+                                                                  ? 0.2
+                                                                  : 0.7,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              8,
+                                                            ),
+                                                      ),
+                                                      child: Text(
+                                                        '${item.from!.day}.${item.from!.month}',
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          color: isDarkSheet
+                                                              ? Colors
+                                                                    .grey
+                                                                    .shade300
+                                                              : Colors
+                                                                    .grey
+                                                                    .shade700,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      item.isHidden
+                                                          ? Icons.visibility
+                                                          : Icons
+                                                                .visibility_off,
+                                                      size: 20,
+                                                      color: Colors.orange,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      appState.hideTask(
+                                                        item.id,
+                                                        !item.isHidden,
+                                                      );
+                                                      _showUndoSnackBar(
+                                                        item.isHidden
+                                                            ? '"${item.title}" gösterildi'
+                                                            : '"${item.title}" gizlendi',
+                                                        () {
+                                                          appState.hideTask(
+                                                            item.id,
+                                                            item.isHidden,
+                                                          );
+                                                        },
+                                                      );
+                                                    },
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons.edit,
+                                                      size: 20,
+                                                      color: Colors.blueGrey,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      final originalItem =
+                                                          _getOriginalItem(
+                                                            item,
+                                                            appState,
+                                                          );
+                                                      final hasRecurrence =
+                                                          !originalItem
+                                                              .isCompleted &&
+                                                          originalItem
+                                                                  .recurrenceRule !=
+                                                              null &&
+                                                          originalItem
+                                                              .recurrenceRule!
+                                                              .isNotEmpty;
+                                                      if (hasRecurrence) {
+                                                        _handleRecurringAction(
+                                                          context,
+                                                          originalItem,
+                                                          date,
+                                                          false,
+                                                        );
+                                                      } else {
+                                                        _pushRouteWithSnapshotUndo(
+                                                          appState: appState,
+                                                          actionLabel:
+                                                              '"${originalItem.title}" düzenlendi',
+                                                          builder: (context) =>
+                                                              TaskFormScreen(
+                                                                existingTask:
+                                                                    originalItem,
+                                                              ),
+                                                        );
+                                                      }
+                                                    },
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons.delete,
+                                                      size: 20,
+                                                      color: Colors.red,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      final originalItem =
+                                                          _getOriginalItem(
+                                                            item,
+                                                            appState,
+                                                          );
+                                                      final hasRecurrence =
+                                                          !originalItem
+                                                              .isCompleted &&
+                                                          originalItem
+                                                                  .recurrenceRule !=
+                                                              null &&
+                                                          originalItem
+                                                              .recurrenceRule!
+                                                              .isNotEmpty;
+                                                      if (hasRecurrence) {
+                                                        _handleRecurringAction(
+                                                          context,
+                                                          originalItem,
+                                                          date,
+                                                          true,
+                                                        );
+                                                      } else {
+                                                        final deleted =
+                                                            originalItem;
+                                                        appState.deleteTask(
+                                                          originalItem.id,
+                                                        );
+                                                        _showUndoSnackBar(
+                                                          '"${deleted.title}" silindi',
+                                                          () {
+                                                            appState.addTask(
+                                                              deleted,
+                                                            );
+                                                          },
+                                                        );
+                                                      }
+                                                    },
+                                                  ),
                                                 ],
                                               ),
-                                            ),
+                                              const SizedBox(height: 8),
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  left: 4.0,
+                                                ),
+                                                child: AnimatedOpacity(
+                                                  duration: const Duration(
+                                                    milliseconds: 450,
+                                                  ),
+                                                  opacity: effectiveCompleted
+                                                      ? 0.58
+                                                      : 1.0,
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      AnimatedDefaultTextStyle(
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds: 450,
+                                                            ),
+                                                        style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 15,
+                                                          color: effectiveCompleted
+                                                              ? Colors.grey
+                                                              : (isDarkSheet
+                                                                    ? Colors
+                                                                          .white
+                                                                    : Colors
+                                                                          .black87),
+                                                          decoration:
+                                                              effectiveCompleted
+                                                              ? TextDecoration
+                                                                    .lineThrough
+                                                              : TextDecoration
+                                                                    .none,
+                                                        ),
+                                                        child: Text(
+                                                          item.id.startsWith(
+                                                                'rollover_',
+                                                              )
+                                                              ? (item.title
+                                                                        .startsWith(
+                                                                          '⚠️',
+                                                                        )
+                                                                    ? item.title
+                                                                    : '⚠️ ${item.title}')
+                                                              : item.title,
+                                                        ),
+                                                      ),
+                                                      if (item
+                                                          .details
+                                                          .isNotEmpty) ...[
+                                                        const SizedBox(
+                                                          height: 4,
+                                                        ),
+                                                        Text(
+                                                          item.details,
+                                                          style: TextStyle(
+                                                            fontSize: 13,
+                                                            color: Colors
+                                                                .grey
+                                                                .shade600,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    } else if (item is ProjectEvaluation) {
+                                      Project? linkedProject;
+                                      try {
+                                        linkedProject = appState.projects
+                                            .firstWhere(
+                                              (p) => p.id == item.projectId,
+                                            );
+                                      } catch (_) {}
+                                      final titleText = linkedProject != null
+                                          ? (item.isSkipped
+                                                ? '📊 ${linkedProject.title}: Pas ${appState.getPasCount(linkedProject.id, item.sessionDate)}'
+                                                : (linkedProject
+                                                              .evaluationType ==
+                                                          'PERCENTAGE'
+                                                      ? (item.performancePercent !=
+                                                                null
+                                                            ? '📊 ${linkedProject.title}: %${item.performancePercent!.toStringAsFixed(0)}'
+                                                            : (item.score > 0
+                                                                  ? '📊 ${linkedProject.title}: %${item.score.toStringAsFixed(0)}'
+                                                                  : '📊 ${linkedProject.title}'))
+                                                      : '📊 ${linkedProject.title}: ${item.score.toStringAsFixed(0)} Puan'))
+                                          : '📊 Değerlendirme';
+                                      final color = linkedProject != null
+                                          ? (item.isSkipped
+                                                ? Colors.red.shade400
+                                                : Color(
+                                                    linkedProject.colorValue,
+                                                  ))
+                                          : Colors.blue;
+                                      return ListTile(
+                                        leading: Icon(
+                                          Icons.bar_chart,
+                                          color: color,
+                                        ),
+                                        title: Text(titleText),
+                                        trailing: linkedProject != null
+                                            ? IconButton(
+                                                icon: const Icon(
+                                                  Icons.edit,
+                                                  size: 20,
+                                                ),
+                                                onPressed: () {
+                                                  Navigator.pop(context);
+                                                  _showProjectEvaluationDialog(
+                                                    context,
+                                                    linkedProject!,
+                                                    item.sessionDate,
+                                                  );
+                                                },
+                                              )
+                                            : null,
+                                        onTap: () {
+                                          Navigator.pop(context);
+                                          _showItemDetailsDialog(
+                                            context,
+                                            item,
+                                            tappedDate: date,
                                           );
-                                        }
-                                        return const SizedBox();
-                                      },
-                                    ),
-                                  ),
-                          ),
-                          if (remainingEvents > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: 8.0,
-                                left: 8.0,
-                              ),
-                              child: Text(
-                                '+$remainingEvents Etkinlik',
-                                style: const TextStyle(
-                                  color: Colors.grey,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
+                                        },
+                                      );
+                                    } else if (item is Serit) {
+                                      return Card(
+                                        elevation: 0,
+                                        margin: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          side: BorderSide(
+                                            color: Colors.grey.shade200,
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12.0),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Checkbox(
+                                                    value: item.isCompleted,
+                                                    activeColor: Color(
+                                                      item.colorValue,
+                                                    ),
+                                                    onChanged: (bool? val) {
+                                                      appState.updateSerit(
+                                                        item.copyWith(
+                                                          isCompleted:
+                                                              val ?? false,
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          'Katman: ${item.title}',
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                            fontSize: 15,
+                                                            decoration:
+                                                                item.isCompleted
+                                                                ? TextDecoration
+                                                                      .lineThrough
+                                                                : null,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          '${item.startDate.day}/${item.startDate.month}/${item.startDate.year} - ${item.endDate.day}/${item.endDate.month}/${item.endDate.year}',
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 11,
+                                                                color:
+                                                                    Colors.grey,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      item.isVisible
+                                                          ? Icons.visibility
+                                                          : Icons
+                                                                .visibility_off,
+                                                      size: 20,
+                                                      color: Colors.orange,
+                                                    ),
+                                                    onPressed: () {
+                                                      appState.updateSerit(
+                                                        item.copyWith(
+                                                          isVisible:
+                                                              !item.isVisible,
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons.edit,
+                                                      size: 20,
+                                                      color: Colors.blueGrey,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      AllTimelineScreen.showSeritFormDialog(
+                                                        context,
+                                                        appState,
+                                                        existingSerit: item,
+                                                      );
+                                                    },
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(
+                                                      Icons.delete,
+                                                      size: 20,
+                                                      color: Colors.red,
+                                                    ),
+                                                    onPressed: () {
+                                                      showDialog(
+                                                        context: context,
+                                                        builder: (context) => AlertDialog(
+                                                          title: const Text(
+                                                            'Şeriti Sil',
+                                                          ),
+                                                          content: const Text(
+                                                            'Bu şeriti silmek istediğinize emin misiniz?',
+                                                          ),
+                                                          actions: [
+                                                            TextButton(
+                                                              onPressed: () =>
+                                                                  Navigator.pop(
+                                                                    context,
+                                                                  ),
+                                                              child: const Text(
+                                                                'İptal',
+                                                              ),
+                                                            ),
+                                                            ElevatedButton(
+                                                              onPressed: () {
+                                                                appState
+                                                                    .deleteSerit(
+                                                                      item.id,
+                                                                    );
+                                                                Navigator.pop(
+                                                                  context,
+                                                                ); // Close dialog
+                                                                Navigator.pop(
+                                                                  context,
+                                                                ); // Close bottom sheet
+                                                              },
+                                                              style: ElevatedButton.styleFrom(
+                                                                backgroundColor:
+                                                                    Colors.red,
+                                                                foregroundColor:
+                                                                    Colors
+                                                                        .white,
+                                                              ),
+                                                              child: const Text(
+                                                                'Sil',
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      );
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                              if (item
+                                                  .description
+                                                  .isNotEmpty) ...[
+                                                const SizedBox(height: 4),
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        left: 48.0,
+                                                      ),
+                                                  child: Text(
+                                                    item.description,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      color:
+                                                          Colors.grey.shade600,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return const SizedBox();
+                                  },
                                 ),
                               ),
-                            ),
-                          if (remainingTasks > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: 4.0,
-                                left: 8.0,
-                              ),
-                              child: Text(
-                                '+$remainingTasks görev',
-                                style: const TextStyle(
-                                  color: Colors.grey,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                        ],
                       ),
-                    ),
-                  );
-                },
-              ),
-            );
-          },
+                      if (remainingEvents > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8.0, left: 8.0),
+                          child: Text(
+                            '+$remainingEvents Etkinlik',
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      if (remainingTasks > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4.0, left: 8.0),
+                          child: Text(
+                            '+$remainingTasks görev',
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         );
+      },
+    );
       },
     );
   }
@@ -10939,7 +10867,9 @@ class _CalendarScreenState extends State<CalendarScreen>
         : (item is TaskItem ? item.id : '');
     if ((appState.isAwaitingDraftPlacement || _isDraftActive) &&
         itemId != _draftItemId) {
-      return IgnorePointer(child: Opacity(opacity: 0.55, child: lineContent));
+      return IgnorePointer(
+        child: Opacity(opacity: 0.55, child: lineContent),
+      );
     }
 
     return LongPressDraggable<Map<String, dynamic>>(
@@ -11097,117 +11027,4 @@ class _CalendarScreenState extends State<CalendarScreen>
                         () {
                           for (var t in deletedTasks) {
                             appState.addTask(t);
-                          }
-                        },
-                      );
-                    } else {
-                      final deletedEvents = appState.events
-                          .where((e) => e.seriesId == item.seriesId)
-                          .toList();
-                      appState.deleteEventSeries(item.seriesId);
-                      _showUndoSnackBar('Serideki tüm kopyalar silindi', () {
-                        for (var e in deletedEvents) {
-                          appState.addEvent(e);
-                        }
-                      });
-                    }
-                  },
-                ),
-              ListTile(
-                title: Text(
-                  isDelete
-                      ? 'Tüm $pluralName sil (Tüm Seri)'
-                      : 'Tüm $pluralName değiştir (Tüm Seri)',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _executeRecurringAction(
-                    context,
-                    item,
-                    tappedDate,
-                    isDelete,
-                    2,
-                  );
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _executeRecurringAction(
-    BuildContext context,
-    dynamic item,
-    DateTime tappedDate,
-    bool isDelete,
-    int option,
-  ) {
-    final appState = Provider.of<AppState>(context, listen: false);
-    final List<Event> preRecurringEvents = List<Event>.from(appState.events);
-    final List<TaskItem> preRecurringTasks = List<TaskItem>.from(
-      appState.tasks,
-    );
-    final resolved = _getOriginalItem(item, appState);
-    item = resolved;
-
-    DateTime originalStart = item is Event
-        ? item.from
-        : (item as TaskItem).from!;
-    DateTime occurrenceStart = DateTime(
-      tappedDate.year,
-      tappedDate.month,
-      tappedDate.day,
-      originalStart.hour,
-      originalStart.minute,
-      originalStart.second,
-    );
-
-    DateTime originalEnd = item is Event
-        ? item.to
-        : (item as TaskItem).to ?? originalStart;
-    Duration duration = originalEnd.difference(originalStart);
-    DateTime occurrenceEnd = occurrenceStart.add(duration);
-
-    if (option == 2) {
-      if (isDelete) {
-        if (item is Event) {
-          final deleted = item;
-          if (item.seriesId != null) {
-            final deletedEvents = appState.events
-                .where((e) => e.seriesId == item.seriesId)
-                .toList();
-            appState.deleteEventSeries(item.seriesId!);
-            _showUndoSnackBar('"${deleted.title}" tüm serisi silindi', () {
-              for (var e in deletedEvents) {
-                appState.addEvent(e);
-              }
-            });
-          }
-        }
-        if (item is TaskItem) {
-          final deleted = item;
-          final deletedTasks = appState.tasks
-              .where((t) => t.seriesId == item.seriesId)
-              .toList();
-          appState.deleteTaskSeries(item.seriesId);
-          _showUndoSnackBar('"${deleted.title}" tüm serisi silindi', () {
-            for (var t in deletedTasks) {
-              appState.addTask(t);
-            }
-          });
-        }
-      } else {
-        if (item is Event) {
-          _pushRouteWithSnapshotUndo(
-            appState: appState,
-            actionLabel: '"${item.title}" tüm serisi düzenlendi',
-            preCapturedEvents: preRecurringEvents,
-            preCapturedTasks: preRecurringTasks,
-            builder: (context) => EventFormScreen(existingEvent: item),
-          );
-        } else if (item is TaskItem) {
-          _pushRouteWithSnapshotUndo(
-            appState: appState,
 ... [truncated for diff preview]
