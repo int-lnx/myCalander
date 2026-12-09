@@ -371,7 +371,15 @@ class _CalendarScreenState extends State<CalendarScreen>
         _timeGridScrollPositions = positions;
       }
       if (verticalViewportBox != null) {
+        final bool hadViewport =
+            _timeGridViewportRenderBox != null &&
+            _timeGridViewportRenderBox!.attached;
         _timeGridViewportRenderBox = verticalViewportBox;
+        if (!hadViewport && mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) setState(() {});
+          });
+        }
       }
       final double expectedHeight =
           (_lastEndHour - _lastStartHour) * _lastActiveIntervalHeight;
@@ -3765,6 +3773,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 ),
                               ),
                               onViewChanged: (ViewChangedDetails details) {
+                                final bool datesChanged =
+                                    _visibleDates.length !=
+                                        details.visibleDates.length ||
+                                    (_visibleDates.isNotEmpty &&
+                                        details.visibleDates.isNotEmpty &&
+                                        (_visibleDates.first !=
+                                                details.visibleDates.first ||
+                                            _visibleDates.last !=
+                                                details.visibleDates.last));
                                 _visibleDates = details.visibleDates;
                                 WidgetsBinding.instance.addPostFrameCallback((
                                   _,
@@ -3781,6 +3798,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                   .length ~/
                                               2];
                                       state.setDisplayDate(midDate);
+                                    }
+                                    if (datesChanged) {
+                                      setState(() {});
                                     }
                                   }
                                 });
@@ -6185,6 +6205,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                       ),
 
+                    _buildAllDayGridLinesOverlay(appState, constraints),
                     _buildCustomHeaderRow(context, appState, constraints),
                     if (_showWeekStrips)
                       _buildWeekStripsPanel(context, appState, constraints),
@@ -6646,6 +6667,65 @@ class _CalendarScreenState extends State<CalendarScreen>
     );
   }
 
+  List<DateTime> _resolveEffectiveWeekDates(AppState appState) {
+    if (_visibleDates.length == 7) {
+      return _visibleDates;
+    }
+    final DateTime base =
+        (appState.calendarController.displayDate ?? appState.displayDate)
+            .toLocal();
+    final int firstDow = appState.firstDayOfWeek;
+    final int diff = (base.weekday - firstDow + 7) % 7;
+    final DateTime startOfWeek = DateTime(
+      base.year,
+      base.month,
+      base.day,
+    ).subtract(Duration(days: diff));
+    return List.generate(7, (i) => startOfWeek.add(Duration(days: i)));
+  }
+
+  Widget _buildAllDayGridLinesOverlay(
+    AppState appState,
+    BoxConstraints constraints,
+  ) {
+    final isWeek = appState.calendarView == CalendarView.week;
+    final isDay = appState.calendarView == CalendarView.day;
+    if (!isWeek && !isDay) return const SizedBox.shrink();
+
+    double allDayHeight = 0.0;
+    final stackRo = _calendarStackKey.currentContext?.findRenderObject();
+    if (_timeGridViewportRenderBox != null &&
+        _timeGridViewportRenderBox!.attached &&
+        _timeGridViewportRenderBox!.hasSize &&
+        stackRo is RenderBox &&
+        stackRo.attached) {
+      final double timeGridTopInStack = stackRo
+          .globalToLocal(
+            _timeGridViewportRenderBox!.localToGlobal(Offset.zero),
+          )
+          .dy;
+      allDayHeight = (timeGridTopInStack - 55.0).clamp(0.0, 260.0);
+    }
+
+    if (allDayHeight < 18.0) return const SizedBox.shrink();
+
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 55.0,
+      height: allDayHeight,
+      child: IgnorePointer(
+        child: CustomPaint(
+          painter: _AllDayGridLinesPainter(
+            numDays: isWeek ? 7 : 1,
+            timeRulerWidth: 40.0,
+            isDark: appState.isDarkMode,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCustomHeaderRow(
     BuildContext context,
     AppState appState,
@@ -6658,7 +6738,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     final double timeRulerWidth = 40.0;
 
     if (isWeek) {
-      if (_visibleDates.length < 7) return const SizedBox.shrink();
+      final List<DateTime> weekDates = _resolveEffectiveWeekDates(appState);
       final double cellWidth = (constraints.maxWidth - timeRulerWidth) / 7;
 
       return Positioned(
@@ -6705,7 +6785,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 tooltip: 'Haftalık Şeritler',
               ),
             ),
-            ..._visibleDates.map((date) {
+            ...weekDates.map((date) {
               return _buildCustomHeaderCell(date, appState, true, cellWidth);
             }),
           ],
@@ -10936,97 +11016,6 @@ class _CalendarScreenState extends State<CalendarScreen>
 
   void _showProjectEvaluationDialog(
     BuildContext context,
-    Project project,
-    DateTime sessionDate, {
-    double? defaultDuration,
-  }) {
-    showProjectEvaluationDialog(
-      context: context,
-      project: project,
-      date: sessionDate,
-      onSaved: () {
-        setState(() {});
-      },
-    );
-  }
-
-  void _handleRecurringAction(
-    BuildContext context,
-    dynamic item,
-    DateTime tappedDate,
-    bool isDelete,
-  ) {
-    final isTask = item is TaskItem;
-    final typeName = isTask ? 'Görevi' : 'Etkinliği';
-    final pluralName = isTask ? 'Görevleri' : 'Etkinlikleri';
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(isDelete ? '$typeName Sil' : '$typeName Düzenle'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(
-                  isDelete
-                      ? 'Sadece bu $typeName sil'
-                      : 'Sadece bu $typeName değiştir',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _executeRecurringAction(
-                    context,
-                    item,
-                    tappedDate,
-                    isDelete,
-                    0,
-                  );
-                },
-              ),
-              ListTile(
-                title: Text(
-                  isDelete
-                      ? 'Bundan ve sonraki $pluralName sil'
-                      : 'Bundan ve sonraki $pluralName değiştir',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _executeRecurringAction(
-                    context,
-                    item,
-                    tappedDate,
-                    isDelete,
-                    1,
-                  );
-                },
-              ),
-              if (isDelete && isTask)
-                ListTile(
-                  title: Text(
-                    isTask
-                        ? 'Bu serinin tamamlanmış tüm kopyalarını sil'
-                        : 'Bu serinin tüm kopyalarını sil',
-                  ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    final appState = Provider.of<AppState>(
-                      context,
-                      listen: false,
-                    );
-                    if (isTask) {
-                      final deletedTasks = appState.tasks
-                          .where(
-                            (t) => t.seriesId == item.seriesId && t.isCompleted,
-                          )
-                          .toList();
-                      appState.deleteCompletedTasksInSeries(item.seriesId);
-                      _showUndoSnackBar(
-                        'Serideki tamamlanmış kopyalar silindi',
-                        () {
-                          for (var t in deletedTasks) {
-                            appState.addTask(t);
                           }
                         },
                       );
@@ -12006,5 +11995,73 @@ class DashedBorderPainter extends CustomPainter {
         oldDelegate.dashSpace != dashSpace ||
         oldDelegate.borderRadius != borderRadius ||
         oldDelegate.isSolid != isSolid;
+  }
+}
+
+class _AllDayGridLinesPainter extends CustomPainter {
+  final int numDays;
+  final double timeRulerWidth;
+  final bool isDark;
+
+  _AllDayGridLinesPainter({
+    required this.numDays,
+    required this.timeRulerWidth,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= timeRulerWidth || size.height <= 4.0) return;
+
+    final Paint hPaint = Paint()
+      ..color = isDark
+          ? Colors.white.withValues(alpha: 0.10)
+          : Colors.grey.shade400.withValues(alpha: 0.28)
+      ..strokeWidth = 0.7;
+
+    final Paint vPaint = Paint()
+      ..color = isDark
+          ? Colors.white.withValues(alpha: 0.08)
+          : Colors.grey.shade400.withValues(alpha: 0.22)
+      ..strokeWidth = 0.6;
+
+    // Yatay satır çizgileri (tüm gün görev/etkinlik satırlarına hizalı ~22px aralık)
+    const double rowStep = 22.0;
+    for (double y = rowStep; y < size.height - 6.0; y += rowStep) {
+      canvas.drawLine(Offset(timeRulerWidth, y), Offset(size.width, y), hPaint);
+    }
+
+    // Dikey gün sütun ayırıcıları
+    final double colWidth = (size.width - timeRulerWidth) / numDays;
+    canvas.drawLine(
+      Offset(timeRulerWidth, 0),
+      Offset(timeRulerWidth, size.height),
+      vPaint,
+    );
+    if (numDays > 1 && colWidth > 0) {
+      for (int i = 1; i < numDays; i++) {
+        final double x = timeRulerWidth + i * colWidth;
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), vPaint);
+      }
+    }
+
+    // Alt sınır çizgisi (tüm gün alanını saat ızgarasından zarifçe ayırır)
+    final Paint bottomPaint = Paint()
+      ..color = isDark
+          ? Colors.white.withValues(alpha: 0.14)
+          : Colors.grey.shade300
+      ..strokeWidth = 0.8;
+    canvas.drawLine(
+      Offset(0, size.height - 0.4),
+      Offset(size.width, size.height - 0.4),
+      bottomPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AllDayGridLinesPainter oldDelegate) {
+    return oldDelegate.numDays != numDays ||
+        oldDelegate.timeRulerWidth != timeRulerWidth ||
+        oldDelegate.isDark != isDark;
   }
 }
