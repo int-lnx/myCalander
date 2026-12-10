@@ -555,36 +555,47 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                                 ),
                               ),
                             ),
-                            Text(
-                              eval.isSkipped
+                            (() {
+                              final String rightLabel = eval.isSkipped
                                   ? 'Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)}'
                                   : (() {
-                                      final String base = project.evaluationType == 'PERCENTAGE'
-                                          ? (eval.performancePercent != null
-                                              ? '%${eval.performancePercent!.toStringAsFixed(0)}'
-                                              : (eval.score > 0
-                                                  ? '%${eval.score.toStringAsFixed(0)}'
-                                                  : (eval.durationHours > 0
-                                                      ? '${eval.durationHours.toStringAsFixed(1)} sa'
-                                                      : 'Kayıt Var')))
-                                          : '${eval.score.toStringAsFixed(0)} Puan';
+                                      String base = '';
+                                      if (project.trackPercentage &&
+                                          eval.performancePercent != null) {
+                                        base =
+                                            '%${eval.performancePercent!.toStringAsFixed(0)}';
+                                      } else if (project.trackNumeric) {
+                                        base =
+                                            '${eval.score.toStringAsFixed(0)} Puan';
+                                      }
                                       if (eval.isFailedByLimit) {
-                                        return '$base (Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)})';
+                                        final pasStr =
+                                            'Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)}';
+                                        return base.isEmpty
+                                            ? pasStr
+                                            : '$base ($pasStr)';
                                       }
                                       return base;
-                                    })(),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: (eval.isSkipped || eval.isFailedByLimit)
-                                    ? Colors.red
-                                    : (eval.appliedLimit != null
-                                        ? Colors.green.shade700
-                                        : (eval.performancePercent != null && eval.performancePercent == 0
-                                            ? Colors.orange.shade800
-                                            : Colors.green.shade700)),
-                              ),
-                            ),
+                                    })();
+                              if (rightLabel.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return Text(
+                                rightLabel,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: (eval.isSkipped || eval.isFailedByLimit)
+                                      ? Colors.red
+                                      : (eval.appliedLimit != null
+                                          ? Colors.green.shade700
+                                          : (eval.performancePercent != null &&
+                                                  eval.performancePercent == 0
+                                              ? Colors.orange.shade800
+                                              : Colors.green.shade700)),
+                                ),
+                              );
+                            })(),
                           ],
                         ),
                         if (eval.durationHours > 0) ...[
@@ -2258,34 +2269,35 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                 eval.note!.trim().isNotEmpty;
 
             // Puan / Değer göstergesi metni ve rengi
-            String badgeLabel;
-            Color badgeBg;
-            Color badgeFg;
+            String? badgeLabel;
+            Color badgeBg = Colors.purple.withValues(alpha: 0.10);
+            Color badgeFg = Colors.purple.shade700;
             if (hasEval && !isSkipped) {
               if (project.checkSteps.isNotEmpty) {
                 final totalSteps = eval.getEffectiveSteps(project.checkSteps).length;
-                final pctPart = eval.performancePercent != null
+                final pctPart = (project.trackPercentage && eval.performancePercent != null)
                     ? '%${eval.performancePercent!.toStringAsFixed(0)} · '
                     : '';
                 badgeLabel = '$pctPart${eval.checkedSteps.length}/$totalSteps';
-              } else if (project.evaluationType == 'PERCENTAGE') {
-                badgeLabel = eval.performancePercent != null
-                    ? '%${eval.performancePercent!.toStringAsFixed(0)}'
-                    : (eval.durationHours > 0
-                          ? durationStr
-                          : (eval.score > 0
-                                ? '%${eval.score.toStringAsFixed(0)}'
-                                : 'Kayıt'));
-              } else {
+              } else if (project.trackPercentage && eval.performancePercent != null) {
+                badgeLabel = '%${eval.performancePercent!.toStringAsFixed(0)}';
+              } else if (project.trackNumeric) {
                 badgeLabel = '${eval.score.toStringAsFixed(0)} Puan';
+              } else if (eval.durationHours > 0) {
+                // Zaman tipinden log girilmiş ve yüzdesellik seçilmemişse sağ üst boş kalır
+                badgeLabel = null;
+              } else {
+                badgeLabel = null;
               }
               final bool isFailedLimit = eval.isFailedByLimit;
               if (isFailedLimit) {
                 final pasCnt = widget.appState.getPasCount(project.id, eval.sessionDate);
-                badgeLabel = '$badgeLabel · Pas $pasCnt';
+                badgeLabel = badgeLabel != null && badgeLabel.isNotEmpty
+                    ? '$badgeLabel · Pas $pasCnt'
+                    : 'Pas $pasCnt';
                 badgeBg = Colors.red.withValues(alpha: 0.16);
                 badgeFg = Colors.red.shade700;
-              } else {
+              } else if (badgeLabel != null) {
                 final bool isZeroPct =
                     eval.appliedLimit == null &&
                     eval.performancePercent != null &&
@@ -2372,28 +2384,30 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                         ),
                         const SizedBox(width: 6),
                         // Puan / Değer Göstergesi (tıklayınca pop-up açar)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: openDetailPopup,
-                          child: Container(
-                            height: 22,
-                            padding: const EdgeInsets.symmetric(horizontal: 7),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              badgeLabel,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.bold,
-                                color: badgeFg,
+                        if (badgeLabel != null) ...[
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: openDetailPopup,
+                            child: Container(
+                              height: 22,
+                              padding: const EdgeInsets.symmetric(horizontal: 7),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                badgeLabel,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: badgeFg,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
+                          const SizedBox(width: 4),
+                        ],
                         // Pas butonu hemen göstergenin sağında
                         _buildQuickPasButton(project, isSkipped, isDark),
                       ],
@@ -2489,28 +2503,30 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: openDetailPopup,
-                          child: Container(
-                            height: 22,
-                            padding: const EdgeInsets.symmetric(horizontal: 7),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              badgeLabel,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.bold,
-                                color: badgeFg,
+                        if (badgeLabel != null) ...[
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: openDetailPopup,
+                            child: Container(
+                              height: 22,
+                              padding: const EdgeInsets.symmetric(horizontal: 7),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                badgeLabel,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: badgeFg,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
+                          const SizedBox(width: 4),
+                        ],
                         _buildQuickPasButton(project, isSkipped, isDark),
                         const SizedBox(width: 4),
                         InkWell(

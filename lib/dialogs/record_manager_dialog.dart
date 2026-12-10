@@ -434,7 +434,7 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                                 ),
                               ),
                               child: const Text(
-                                'v3.33',
+                                'v3.34',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
