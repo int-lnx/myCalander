@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -31,6 +31,8 @@ import 'custom_recurrence_dialog.dart';
 import '../utils/rrule_translator.dart';
 import '../dialogs/project_evaluation_dialog.dart';
 import '../dialogs/follow_up_log_dialog.dart';
+
+part 'calendar_helpers.dart';
 
 String? _sanitizeRRule(String? rule, DateTime startDate) {
   if (rule == null || rule.isEmpty) return rule;
@@ -127,10 +129,10 @@ class _CalendarScreenState extends State<CalendarScreen>
   final Map<ScrollPosition, double> _lockedScrollOffsets = {};
   bool _isScrollLocked = false;
 
-  // ── İnteraktif Taslak (Draft) Etkinlik / Görev Oluşturma Durumu ──
+  // â”€â”€ Ä°nteraktif Taslak (Draft) Etkinlik / GÃ¶rev OluÅŸturma Durumu â”€â”€
   static const String _draftItemId = '__draft_creation_item__';
   bool _isDraftActive = false;
-  bool _draftIsTask = false; // false = Etkinlik, true = Görev
+  bool _draftIsTask = false; // false = Etkinlik, true = GÃ¶rev
   bool _draftSheetExpanded = false;
   double _draftSheetHeight = 172.0;
   final TextEditingController _draftTitleCtrl = TextEditingController();
@@ -435,7 +437,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     if (!mounted) return null;
     final appState = Provider.of<AppState>(context, listen: false);
     if (appState.isBulkMode) return null;
-    // Yer seçim modunda (+ butonuna basıldıktan sonraki 2. tıklama beklenirken) mevcut hiçbir kart tutulmaz
+    // Yer seÃ§im modunda (+ butonuna basÄ±ldÄ±ktan sonraki 2. tÄ±klama beklenirken) mevcut hiÃ§bir kart tutulmaz
     if (appState.isAwaitingDraftPlacement) return null;
     if (appState.calendarView != CalendarView.day &&
         appState.calendarView != CalendarView.week) {
@@ -514,7 +516,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     for (int i = occurrences.length - 1; i >= 0; i--) {
       final occ = occurrences[i];
-      // Yeni etkinlik taslağı aktifken diğer hiçbir etkinlik/görev tıklanamaz ve sürüklenemez
+      // Yeni etkinlik taslaÄŸÄ± aktifken diÄŸer hiÃ§bir etkinlik/gÃ¶rev tÄ±klanamaz ve sÃ¼rÃ¼klenemez
       if (_isDraftActive && occ.id != _draftItemId) {
         continue;
       }
@@ -682,7 +684,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     }
     final appState = Provider.of<AppState>(context, listen: false);
 
-    // Ekranın üst veya alt sınırına (alt panelin üst kenarına) yaklaşıldığında otomatik kaydır
+    // EkranÄ±n Ã¼st veya alt sÄ±nÄ±rÄ±na (alt panelin Ã¼st kenarÄ±na) yaklaÅŸÄ±ldÄ±ÄŸÄ±nda otomatik kaydÄ±r
     final RenderBox? stackBox =
         _calendarStackKey.currentContext?.findRenderObject() as RenderBox?;
     if (stackBox != null && stackBox.hasSize && !appState.fitToScreen) {
@@ -903,7 +905,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         appState.addEvent(detachedClone);
 
         _showUndoSnackBar(
-          '"${item.title}" tekrardan çıkarılıp bireysel olarak ${isResize ? "güncellendi" : "taşındı"}',
+          '"${item.title}" tekrardan Ã§Ä±karÄ±lÄ±p bireysel olarak ${isResize ? "gÃ¼ncellendi" : "taÅŸÄ±ndÄ±"}',
           () {
             appState.deleteEvent(detachedClone.id);
             appState.updateEvent(previousParent);
@@ -914,7 +916,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         final Event updated = item.copyWith(from: newFrom, to: newTo);
         appState.updateEvent(updated);
         _showUndoSnackBar(
-          '"${item.title}" ${isResize ? "süresi güncellendi" : "taşındı"}',
+          '"${item.title}" ${isResize ? "sÃ¼resi gÃ¼ncellendi" : "taÅŸÄ±ndÄ±"}',
           () {
             appState.updateEvent(previousEvent);
           },
@@ -954,7 +956,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         appState.addTask(detachedClone);
 
         _showUndoSnackBar(
-          '"${item.title}" tekrardan çıkarılıp bireysel olarak ${isResize ? "güncellendi" : "taşındı"}',
+          '"${item.title}" tekrardan Ã§Ä±karÄ±lÄ±p bireysel olarak ${isResize ? "gÃ¼ncellendi" : "taÅŸÄ±ndÄ±"}',
           () {
             appState.deleteTask(detachedClone.id);
             appState.updateTask(previousParent);
@@ -965,7 +967,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         final TaskItem updated = item.copyWith(from: newFrom, to: newTo);
         appState.updateTask(updated);
         _showUndoSnackBar(
-          '"${item.title}" ${isResize ? "süresi güncellendi" : "taşındı"}',
+          '"${item.title}" ${isResize ? "sÃ¼resi gÃ¼ncellendi" : "taÅŸÄ±ndÄ±"}',
           () {
             appState.updateTask(previousTask);
           },
@@ -1092,14 +1094,14 @@ class _CalendarScreenState extends State<CalendarScreen>
             createdAt: DateTime.now(),
           );
           appState.addEvent(detachedClone);
-          _showUndoSnackBar('"${currentEvent.title}" ($timeStr) taşındı', () {
+          _showUndoSnackBar('"${currentEvent.title}" ($timeStr) taÅŸÄ±ndÄ±', () {
             appState.deleteEvent(detachedClone.id);
             appState.updateEvent(previousParent);
           });
         } else {
           final Event previousEvent = currentEvent;
           appState.updateEvent(currentEvent.copyWith(from: newFrom, to: newTo));
-          _showUndoSnackBar('"${currentEvent.title}" ($timeStr) taşındı', () {
+          _showUndoSnackBar('"${currentEvent.title}" ($timeStr) taÅŸÄ±ndÄ±', () {
             appState.updateEvent(previousEvent);
           });
         }
@@ -1118,7 +1120,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           createdAt: DateTime.now(),
         );
         appState.addEvent(pasted);
-        _showUndoSnackBar('"${item.title}" ($timeStr) yapıştırıldı', () {
+        _showUndoSnackBar('"${item.title}" ($timeStr) yapÄ±ÅŸtÄ±rÄ±ldÄ±', () {
           appState.deleteEvent(pasted.id);
         });
       }
@@ -1179,14 +1181,14 @@ class _CalendarScreenState extends State<CalendarScreen>
             createdAt: DateTime.now(),
           );
           appState.addTask(detachedClone);
-          _showUndoSnackBar('"${currentTask.title}" ($timeStr) taşındı', () {
+          _showUndoSnackBar('"${currentTask.title}" ($timeStr) taÅŸÄ±ndÄ±', () {
             appState.deleteTask(detachedClone.id);
             appState.updateTask(previousParent);
           });
         } else {
           final TaskItem previousTask = currentTask;
           appState.updateTask(currentTask.copyWith(from: newFrom, to: newTo));
-          _showUndoSnackBar('"${currentTask.title}" ($timeStr) taşındı', () {
+          _showUndoSnackBar('"${currentTask.title}" ($timeStr) taÅŸÄ±ndÄ±', () {
             appState.updateTask(previousTask);
           });
         }
@@ -1207,7 +1209,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           createdAt: DateTime.now(),
         );
         appState.addTask(pasted);
-        _showUndoSnackBar('"${item.title}" ($timeStr) yapıştırıldı', () {
+        _showUndoSnackBar('"${item.title}" ($timeStr) yapÄ±ÅŸtÄ±rÄ±ldÄ±', () {
           appState.deleteTask(pasted.id);
         });
       }
@@ -1232,9 +1234,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       initialDate: initialDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      helpText: 'Kopyalanacak Günü Seçin',
+      helpText: 'Kopyalanacak GÃ¼nÃ¼ SeÃ§in',
       confirmText: 'Devam',
-      cancelText: 'İptal',
+      cancelText: 'Ä°ptal',
     );
     if (pickedDate == null || !mounted) return;
 
@@ -1250,9 +1252,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       final TimeOfDay? selectedTime = await showTimePicker(
         context: context,
         initialTime: pickedTime,
-        helpText: 'Başlangıç Saatini Seçin (Aynı kalması için Tamam\'a basın)',
+        helpText: 'BaÅŸlangÄ±Ã§ Saatini SeÃ§in (AynÄ± kalmasÄ± iÃ§in Tamam\'a basÄ±n)',
         confirmText: 'Kopyala',
-        cancelText: 'İptal',
+        cancelText: 'Ä°ptal',
       );
       if (selectedTime == null || !mounted) return;
       pickedTime = selectedTime;
@@ -1279,7 +1281,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       );
       appState.addEvent(copy);
       _showUndoSnackBar(
-        '"${item.title}" ${pickedDate.day}.${pickedDate.month}.${pickedDate.year} gününe kopyalandı',
+        '"${item.title}" ${pickedDate.day}.${pickedDate.month}.${pickedDate.year} gÃ¼nÃ¼ne kopyalandÄ±',
         () {
           appState.deleteEvent(copy.id);
         },
@@ -1301,7 +1303,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       );
       appState.addTask(copy);
       _showUndoSnackBar(
-        '"${item.title}" ${pickedDate.day}.${pickedDate.month}.${pickedDate.year} gününe kopyalandı',
+        '"${item.title}" ${pickedDate.day}.${pickedDate.month}.${pickedDate.year} gÃ¼nÃ¼ne kopyalandÄ±',
         () {
           appState.deleteTask(copy.id);
         },
@@ -1525,7 +1527,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Geri alındı: ${entry.message}'),
+          content: Text('Geri alÄ±ndÄ±: ${entry.message}'),
           duration: const Duration(seconds: 4),
           behavior: SnackBarBehavior.floating,
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -1535,7 +1537,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           showCloseIcon: true,
           closeIconColor: Colors.white70,
           action: SnackBarAction(
-            label: 'İleri Al (Ctrl+Y)',
+            label: 'Ä°leri Al (Ctrl+Y)',
             textColor: Colors.amber,
             onPressed: () {
               if (_redoStack.isNotEmpty) {
@@ -1569,7 +1571,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('İleri alındı: ${entry.message}'),
+        content: Text('Ä°leri alÄ±ndÄ±: ${entry.message}'),
         duration: const Duration(seconds: 4),
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -1831,17 +1833,17 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     final monthsTurkish = [
       'ocak',
-      'şubat',
+      'ÅŸubat',
       'mart',
       'nisan',
-      'mayıs',
+      'mayÄ±s',
       'haziran',
       'temmuz',
-      'ağustos',
-      'eylül',
+      'aÄŸustos',
+      'eylÃ¼l',
       'ekim',
-      'kasım',
-      'aralık',
+      'kasÄ±m',
+      'aralÄ±k',
     ];
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -1854,9 +1856,9 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     String relativeSuffix = '';
     if (diffDays == 1) {
-      relativeSuffix = ' (dün)';
+      relativeSuffix = ' (dÃ¼n)';
     } else if (diffDays > 1) {
-      relativeSuffix = ' ($diffDays gün önce)';
+      relativeSuffix = ' ($diffDays gÃ¼n Ã¶nce)';
     }
     final dateStr =
         '${displayDate.day} ${monthsTurkish[displayDate.month - 1]}$relativeSuffix';
@@ -2075,7 +2077,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     final List<Event> dayEvents = [];
     for (var e in appState.filteredEvents) {
       if (!e.isAllDay) continue;
-      // Skip recurring events – they are added directly to calendarItems
+      // Skip recurring events â€“ they are added directly to calendarItems
       // with their recurrenceRule so Syncfusion can render all occurrences.
       if (e.recurrenceRule != null && e.recurrenceRule!.isNotEmpty) continue;
       if (DateTime(e.from.year, e.from.month, e.from.day) == normalizedDate) {
@@ -2098,7 +2100,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
     for (var t in tasks) {
       if (!t.isAllDay) continue;
-      // Skip recurring tasks – they are added directly to calendarItems
+      // Skip recurring tasks â€“ they are added directly to calendarItems
       if (t.recurrenceRule != null && t.recurrenceRule!.isNotEmpty) continue;
       if (DateTime(t.from!.year, t.from!.month, t.from!.day) ==
           normalizedDate) {
@@ -2125,7 +2127,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               dayTasks.add(
                 TaskItem(
                   id: 'rollover_${t.id}',
-                  title: '⚠️ ${t.title}',
+                  title: 'âš ï¸ ${t.title}',
                   details: t.details,
                   isCompleted: false,
                   from: todayStart,
@@ -2171,7 +2173,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   dayTasks.add(
                     TaskItem(
                       id: 'rollover_occ_${t.id}_${occ.millisecondsSinceEpoch}',
-                      title: '⚠️ ${t.title}',
+                      title: 'âš ï¸ ${t.title}',
                       details: t.details,
                       isCompleted: false,
                       from: todayStart,
@@ -2904,7 +2906,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     // Search from top of Z-order (last) to bottom of Z-order (0)
     for (int i = occurrences.length - 1; i >= 0; i--) {
       final occ = occurrences[i];
-      // Yeni etkinlik taslağı aktifken diğer hiçbir etkinlik/görev tıklanamaz ve sürüklenemez
+      // Yeni etkinlik taslaÄŸÄ± aktifken diÄŸer hiÃ§bir etkinlik/gÃ¶rev tÄ±klanamaz ve sÃ¼rÃ¼klenemez
       if (_isDraftActive && occ.id != _draftItemId) {
         continue;
       }
@@ -3147,7 +3149,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             rolloverTasks.add(
               TaskItem(
                 id: 'rollover_${t.id}',
-                title: '⚠️ ${t.title}',
+                title: 'âš ï¸ ${t.title}',
                 details: t.details,
                 isCompleted: t.isCompleted,
                 from: todayStart,
@@ -3191,7 +3193,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 rolloverTasks.add(
                   TaskItem(
                     id: 'rollover_occ_${t.id}_${occ.millisecondsSinceEpoch}',
-                    title: '⚠️ ${t.title}',
+                    title: 'âš ï¸ ${t.title}',
                     details: t.details,
                     isCompleted: false,
                     from: todayStart,
@@ -3288,7 +3290,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     }
 
     // Add all-day recurring events/tasks directly so Syncfusion handles
-    // their recurrence natively – same pipeline as timed recurring events.
+    // their recurrence natively â€“ same pipeline as timed recurring events.
     // Exception dates are returned by EventDataSource.getRecurrenceExceptionDates.
     final allDayRecurringEvents = events
         .where(
@@ -3376,7 +3378,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           calendarItems.add(
             TaskItem(
               id: 'dummy_t',
-              title: '+$remainingTasks Görev',
+              title: '+$remainingTasks GÃ¶rev',
               isCompleted: false,
               from: normalizedDate,
               to: normalizedDate.add(const Duration(minutes: 15)),
@@ -3822,8 +3824,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     appState.calendarView == CalendarView.day ||
                                     appState.calendarView == CalendarView.week;
 
-                                // 1. + Butonuna basıldıktan sonraki 2. tıklama (Yer Seçim Modu):
-                                // Tıklanan yerde mevcut bir etkinlik olsa bile onu yoksayar ve o saat diliminde yeni taslak oluşturur.
+                                // 1. + Butonuna basÄ±ldÄ±ktan sonraki 2. tÄ±klama (Yer SeÃ§im Modu):
+                                // TÄ±klanan yerde mevcut bir etkinlik olsa bile onu yoksayar ve o saat diliminde yeni taslak oluÅŸturur.
                                 if (appState.isAwaitingDraftPlacement) {
                                   if (details.targetElement ==
                                       CalendarElement.viewHeader) {
@@ -3848,7 +3850,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                   return;
                                 }
 
-                                // 2. Yeni etkinlik taslağı aktifken diğer hiçbir etkinlik/görev/not açılamaz ve tıklanamaz:
+                                // 2. Yeni etkinlik taslaÄŸÄ± aktifken diÄŸer hiÃ§bir etkinlik/gÃ¶rev/not aÃ§Ä±lamaz ve tÄ±klanamaz:
                                 if (_isDraftActive) {
                                   if (details.targetElement ==
                                       CalendarElement.viewHeader) {
@@ -4307,7 +4309,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       : null;
                                   if (rawId is String &&
                                       rawId.startsWith('rollover_')) {
-                                    title = '⚠️ $title';
+                                    title = 'âš ï¸ $title';
                                   }
                                   isAllDay = appointment.isAllDay;
                                   isCompleted = appointment.isCompleted;
@@ -4344,15 +4346,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                                         ? Colors.red.shade400
                                         : Color(proj.colorValue);
                                     title = appointment.isSkipped
-                                        ? '📊 ${proj.title}: Pas ${appState.getPasCount(proj.id, appointment.sessionDate)}'
+                                        ? 'ğŸ“Š ${proj.title}: Pas ${appState.getPasCount(proj.id, appointment.sessionDate)}'
                                         : (() {
                                             final base = proj.evaluationType == 'PERCENTAGE'
                                                 ? (appointment.performancePercent != null
-                                                    ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
+                                                    ? 'ğŸ“Š ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
                                                     : (appointment.score > 0
-                                                        ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
-                                                        : '📊 ${proj.title}'))
-                                                : '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan';
+                                                        ? 'ğŸ“Š ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
+                                                        : 'ğŸ“Š ${proj.title}'))
+                                                : 'ğŸ“Š ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan';
                                             if (appointment.isFailedByLimit) {
                                               return '$base (Pas ${appState.getPasCount(proj.id, appointment.sessionDate)})';
                                             }
@@ -4360,7 +4362,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                           })();
                                   } catch (_) {
                                     bgColor = Colors.grey.shade400;
-                                    title = '📊 Değerlendirme';
+                                    title = 'ğŸ“Š DeÄŸerlendirme';
                                   }
                                 } else if (appointment is DayNote) {
                                   isAllDay = false;
@@ -4395,21 +4397,21 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     from != null &&
                                     to != null) {
                                   if (appointment is DayNote) {
-                                    title = '📝 Günlük Not  •  $title';
+                                    title = 'ğŸ“ GÃ¼nlÃ¼k Not  â€¢  $title';
                                   } else {
                                     final fromStr =
                                         '${from.hour.toString().padLeft(2, '0')}:${from.minute.toString().padLeft(2, '0')}';
                                     String timeRange;
                                     if (isAllDay) {
-                                      timeRange = 'Tüm Gün';
+                                      timeRange = 'TÃ¼m GÃ¼n';
                                     } else if (isReminder) {
-                                      timeRange = '$fromStr (Hatırlatıcı)';
+                                      timeRange = '$fromStr (HatÄ±rlatÄ±cÄ±)';
                                     } else {
                                       final toStr =
                                           '${to.hour.toString().padLeft(2, '0')}:${to.minute.toString().padLeft(2, '0')}';
                                       timeRange = '$fromStr - $toStr';
                                     }
-                                    title = '$timeRange  •  $title';
+                                    title = '$timeRange  â€¢  $title';
                                   }
                                 }
 
@@ -4702,7 +4704,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       : 1;
 
                                   final double timeRulerWidth = 40.0;
-                                  // Compute exact day-column width — do NOT subtract scrollbar here;
+                                  // Compute exact day-column width â€” do NOT subtract scrollbar here;
                                   // doing so breaks N and slotIndexSf calculations.
                                   final double columnWidth =
                                       (calendarWidth - timeRulerWidth) /
@@ -4823,7 +4825,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       Theme.of(context).scaffoldBackgroundColor,
                                     );
 
-                                    // Kaydırma farkı
+                                    // KaydÄ±rma farkÄ±
                                     double leftShift = bounds.left - cardLeft;
 
                                     final bool isShortDuration =
@@ -5627,7 +5629,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                   if (hasRating) {
                                     rowChildren.add(
                                       Text(
-                                        '★${dayNote.rating}',
+                                        'â˜…${dayNote.rating}',
                                         style: TextStyle(
                                           fontSize: 7,
                                           fontWeight: FontWeight.bold,
@@ -6285,14 +6287,14 @@ class _CalendarScreenState extends State<CalendarScreen>
             item.recurrenceRule != null &&
             item.recurrenceRule!.isNotEmpty);
 
-    const daysTr = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const daysTr = ['Pzt', 'Sal', 'Ã‡ar', 'Per', 'Cum', 'Cmt', 'Paz'];
     final String dayName = daysTr[_previewFrom!.weekday - 1];
     final String fromStr =
         '${_previewFrom!.hour.toString().padLeft(2, '0')}:${_previewFrom!.minute.toString().padLeft(2, '0')}';
     final String toStr =
         '${_previewTo!.hour.toString().padLeft(2, '0')}:${_previewTo!.minute.toString().padLeft(2, '0')}';
     final String badgeText = isRecurring
-        ? '$dayName $fromStr - $toStr • Bireysel'
+        ? '$dayName $fromStr - $toStr â€¢ Bireysel'
         : '$dayName $fromStr - $toStr';
 
     return Positioned(
@@ -6417,7 +6419,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         appState.calendarView == CalendarView.week;
 
     final bool isMac = defaultTargetPlatform == TargetPlatform.macOS;
-    final String pasteShortcut = isMac ? '⌘V' : 'Ctrl+V';
+    final String pasteShortcut = isMac ? 'âŒ˜V' : 'Ctrl+V';
 
     return Positioned(
       left: 12,
@@ -6443,7 +6445,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _isCutMode ? '"$title" kesildi' : '"$title" kopyalandı',
+                      _isCutMode ? '"$title" kesildi' : '"$title" kopyalandÄ±',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -6456,14 +6458,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                       isDayOrWeek
                           ? (_pasteUseOriginalTime
                                 ? (_isCutMode
-                                      ? 'Tıkladığınız güne kendi saatiyle ($origTimeStr) taşınır ($pasteShortcut)'
-                                      : 'Tıkladığınız güne kendi saatiyle ($origTimeStr) yapıştırılır ($pasteShortcut)')
+                                      ? 'TÄ±kladÄ±ÄŸÄ±nÄ±z gÃ¼ne kendi saatiyle ($origTimeStr) taÅŸÄ±nÄ±r ($pasteShortcut)'
+                                      : 'TÄ±kladÄ±ÄŸÄ±nÄ±z gÃ¼ne kendi saatiyle ($origTimeStr) yapÄ±ÅŸtÄ±rÄ±lÄ±r ($pasteShortcut)')
                                 : (_isCutMode
-                                      ? 'Takvimde tıkladığınız veya üzerine geldiğiniz saate taşınır ($pasteShortcut)'
-                                      : 'Takvimde tıkladığınız veya üzerine geldiğiniz saate yapıştırılır ($pasteShortcut)'))
+                                      ? 'Takvimde tÄ±kladÄ±ÄŸÄ±nÄ±z veya Ã¼zerine geldiÄŸiniz saate taÅŸÄ±nÄ±r ($pasteShortcut)'
+                                      : 'Takvimde tÄ±kladÄ±ÄŸÄ±nÄ±z veya Ã¼zerine geldiÄŸiniz saate yapÄ±ÅŸtÄ±rÄ±lÄ±r ($pasteShortcut)'))
                           : (_isCutMode
-                                ? 'Takvimde taşımak istediğiniz güne tıklayın ($pasteShortcut)'
-                                : 'Takvimde yapıştırmak istediğiniz güne tıklayın ($pasteShortcut)'),
+                                ? 'Takvimde taÅŸÄ±mak istediÄŸiniz gÃ¼ne tÄ±klayÄ±n ($pasteShortcut)'
+                                : 'Takvimde yapÄ±ÅŸtÄ±rmak istediÄŸiniz gÃ¼ne tÄ±klayÄ±n ($pasteShortcut)'),
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 10.5,
@@ -6500,7 +6502,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     child: Text(
                       _pasteUseOriginalTime
                           ? 'Saat: $origTimeStr'
-                          : 'Tıklanan Saat',
+                          : 'TÄ±klanan Saat',
                       style: TextStyle(
                         color: _pasteUseOriginalTime
                             ? Colors.amberAccent
@@ -6514,7 +6516,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ],
               const SizedBox(width: 6),
               IconButton(
-                tooltip: 'Kopyalamayı Kapat (Esc)',
+                tooltip: 'KopyalamayÄ± Kapat (Esc)',
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.close, color: Colors.white, size: 18),
                 onPressed: () {
@@ -6535,13 +6537,13 @@ class _CalendarScreenState extends State<CalendarScreen>
   String _getShortDateString(DateTime date) {
     const months = [
       'oca',
-      'şub',
+      'ÅŸub',
       'mar',
       'nis',
       'may',
       'haz',
       'tem',
-      'ağu',
+      'aÄŸu',
       'eyl',
       'eki',
       'kas',
@@ -6582,7 +6584,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             hasEmoji ||
             hasRating);
 
-    final daysOfWeekTr = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    final daysOfWeekTr = ['Pzt', 'Sal', 'Ã‡ar', 'Per', 'Cum', 'Cmt', 'Paz'];
     final String dayLetter = daysOfWeekTr[date.weekday - 1][0];
     final isDark = appState.isDarkMode;
 
@@ -6649,7 +6651,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     alignment: Alignment.center,
                     child: hasRating
                         ? Text(
-                            '★${dayNote.rating}',
+                            'â˜…${dayNote.rating}',
                             style: TextStyle(
                               fontSize: 9,
                               fontWeight: FontWeight.bold,
@@ -6782,7 +6784,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     _showWeekStrips = !_showWeekStrips;
                   });
                 },
-                tooltip: 'Haftalık Şeritler',
+                tooltip: 'HaftalÄ±k Åeritler',
               ),
             ),
             ...weekDates.map((date) {
@@ -6876,7 +6878,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               Padding(
                 padding: const EdgeInsets.only(left: 12.0),
                 child: Text(
-                  'Bu haftaya ait şerit bulunmamaktadır.',
+                  'Bu haftaya ait ÅŸerit bulunmamaktadÄ±r.',
                   style: TextStyle(
                     fontSize: 10,
                     color: appState.isDarkMode
@@ -6942,7 +6944,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Haftalık Şeritler',
+                    'HaftalÄ±k Åeritler',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -7081,11 +7083,11 @@ class _CalendarScreenState extends State<CalendarScreen>
     final bool shouldResetFields = !_isDraftActive || forceNewReset;
     final bool nextIsTask = isTask ?? (shouldResetFields ? false : _draftIsTask);
     final String defaultTag = nextIsTask
-        ? (appState.taskTags.contains('Yapılacaklar')
-              ? 'Yapılacaklar'
+        ? (appState.taskTags.contains('YapÄ±lacaklar')
+              ? 'YapÄ±lacaklar'
               : (appState.taskTags.isNotEmpty
                     ? appState.taskTags.first
-                    : 'Yapılacaklar'))
+                    : 'YapÄ±lacaklar'))
         : (appState.eventTags.contains('Genel')
               ? 'Genel'
               : (appState.eventTags.isNotEmpty
@@ -7190,13 +7192,13 @@ class _CalendarScreenState extends State<CalendarScreen>
         appState.calendarView == CalendarView.day ||
         appState.calendarView == CalendarView.week;
 
-    // 1. Boş takvim hücresine tıklandıysa Syncfusion'ın döndürdüğü tam tarih/saati doğrudan kullan
+    // 1. BoÅŸ takvim hÃ¼cresine tÄ±klandÄ±ysa Syncfusion'Ä±n dÃ¶ndÃ¼rdÃ¼ÄŸÃ¼ tam tarih/saati doÄŸrudan kullan
     if (details.targetElement == CalendarElement.calendarCell &&
         details.date != null) {
       return details.date;
     }
 
-    // 2. Tüm gün paneline tıklandıysa ilgili günün tarihini döndür
+    // 2. TÃ¼m gÃ¼n paneline tÄ±klandÄ±ysa ilgili gÃ¼nÃ¼n tarihini dÃ¶ndÃ¼r
     if (details.targetElement == CalendarElement.allDayPanel) {
       final d =
           (appState.calendarView == CalendarView.day)
@@ -7209,7 +7211,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       return DateTime(d.year, d.month, d.day, 9, 0);
     }
 
-    // 3. Mevcut bir etkinliğin üzerine tıklandıysa Gün/Hafta ızgara koordinatından tıklanan tam gün ve saati hesapla
+    // 3. Mevcut bir etkinliÄŸin Ã¼zerine tÄ±klandÄ±ysa GÃ¼n/Hafta Ä±zgara koordinatÄ±ndan tÄ±klanan tam gÃ¼n ve saati hesapla
     if (isDayOrWeek) {
       if (_timeGridRenderBox != null &&
           _timeGridRenderBox!.attached &&
@@ -7316,7 +7318,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
-                  'Yeni etkinliği eklemek istediğiniz gün ve saate tıklayın (mevcut etkinliklerin üzerine de tıklayabilirsiniz)',
+                  'Yeni etkinliÄŸi eklemek istediÄŸiniz gÃ¼n ve saate tÄ±klayÄ±n (mevcut etkinliklerin Ã¼zerine de tÄ±klayabilirsiniz)',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 12,
@@ -7326,7 +7328,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
               const SizedBox(width: 6),
               IconButton(
-                tooltip: 'İptal (Esc)',
+                tooltip: 'Ä°ptal (Esc)',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -7422,7 +7424,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
-            content: Text('Kaydetmek için lütfen bir başlık girin'),
+            content: Text('Kaydetmek iÃ§in lÃ¼tfen bir baÅŸlÄ±k girin'),
             duration: Duration(seconds: 2),
           ),
         );
@@ -7438,7 +7440,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         ? _previewTo!
         : _draftTo;
 
-    // Eğer başlık yapıştırıldıysa ve onChanged henüz kuralı uygulamadıysa bir kez uygula
+    // EÄŸer baÅŸlÄ±k yapÄ±ÅŸtÄ±rÄ±ldÄ±ysa ve onChanged henÃ¼z kuralÄ± uygulamadÄ±ysa bir kez uygula
     if (_lastAppliedDraftKeywordRuleId == null) {
       _applyKeywordRuleToDraft(appState, title);
     }
@@ -7474,7 +7476,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       );
       appState.addTask(newTask);
       _cancelInteractiveDraft();
-      _showUndoSnackBar('"$title" görevi oluşturuldu', () {
+      _showUndoSnackBar('"$title" gÃ¶revi oluÅŸturuldu', () {
         appState.deleteTask(newTask.id);
       });
     } else {
@@ -7498,7 +7500,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       );
       appState.addEvent(newEvent);
       _cancelInteractiveDraft();
-      _showUndoSnackBar('"$title" etkinliği oluşturuldu', () {
+      _showUndoSnackBar('"$title" etkinliÄŸi oluÅŸturuldu', () {
         appState.deleteEvent(newEvent.id);
       });
     }
@@ -7507,7 +7509,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   dynamic _buildDraftCalendarItem(AppState appState) {
     final String rawTitle = _draftTitleCtrl.text.trim();
     final String displayTitle = rawTitle.isEmpty
-        ? (_draftIsTask ? '📝 Yeni Görev (Taslak)' : '✨ Yeni Etkinlik (Taslak)')
+        ? (_draftIsTask ? 'ğŸ“ Yeni GÃ¶rev (Taslak)' : 'âœ¨ Yeni Etkinlik (Taslak)')
         : rawTitle;
     final DateTime topCreatedAt = DateTime.now().add(
       const Duration(days: 3650),
@@ -7572,16 +7574,16 @@ class _CalendarScreenState extends State<CalendarScreen>
         ? _previewTo!
         : _draftTo;
 
-    const daysTr = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    const daysTr = ['Pzt', 'Sal', 'Ã‡ar', 'Per', 'Cum', 'Cmt', 'Paz'];
     const monthsTr = [
       'Oca',
-      'Şub',
+      'Åub',
       'Mar',
       'Nis',
       'May',
       'Haz',
       'Tem',
-      'Ağu',
+      'AÄŸu',
       'Eyl',
       'Eki',
       'Kas',
@@ -7647,7 +7649,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         ),
         child: Column(
           children: [
-            // ── Yukarı Kaydırma / Tutamaç Barı ──
+            // â”€â”€ YukarÄ± KaydÄ±rma / TutamaÃ§ BarÄ± â”€â”€
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
@@ -7702,12 +7704,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                 ),
               ),
             ),
-            // 1. SATIR: Tür Seçici (Etkinlik / Görev Toggle) + Detaylar + Kaydet / Kapat
+            // 1. SATIR: TÃ¼r SeÃ§ici (Etkinlik / GÃ¶rev Toggle) + Detaylar + Kaydet / Kapat
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 2, 10, 4),
               child: Row(
                       children: [
-                        // Etkinlik / Görev Seçici
+                        // Etkinlik / GÃ¶rev SeÃ§ici
                         Container(
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
@@ -7785,12 +7787,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                                   if (!_draftIsTask) {
                                     final nextTag =
                                         appState.taskTags.contains(
-                                          'Yapılacaklar',
+                                          'YapÄ±lacaklar',
                                         )
-                                        ? 'Yapılacaklar'
+                                        ? 'YapÄ±lacaklar'
                                         : (appState.taskTags.isNotEmpty
                                               ? appState.taskTags.first
-                                              : 'Yapılacaklar');
+                                              : 'YapÄ±lacaklar');
                                     setState(() {
                                       _draftIsTask = true;
                                       _draftTag = nextTag;
@@ -7826,7 +7828,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        'Görev',
+                                        'GÃ¶rev',
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
@@ -7845,7 +7847,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                         ),
                         const SizedBox(width: 6),
-                        // Detayları Yukarı Kaydır / Aç Butonu
+                        // DetaylarÄ± YukarÄ± KaydÄ±r / AÃ§ Butonu
                         InkWell(
                           borderRadius: BorderRadius.circular(8),
                           onTap: () {
@@ -7876,7 +7878,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                   color: accentColor,
                                 ),
                                 Text(
-                                  _draftSheetExpanded ? 'Küçült' : 'Detaylar',
+                                  _draftSheetExpanded ? 'KÃ¼Ã§Ã¼lt' : 'Detaylar',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
@@ -7916,10 +7918,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                         ),
                         const SizedBox(width: 4),
-                        // Kapat / İptal (İçine bir şey yazmadan kapatılırsa oluşmaz)
+                        // Kapat / Ä°ptal (Ä°Ã§ine bir ÅŸey yazmadan kapatÄ±lÄ±rsa oluÅŸmaz)
                         IconButton(
                           icon: const Icon(Icons.close, size: 20),
-                          tooltip: 'Kapat / Vazgeç (Esc)',
+                          tooltip: 'Kapat / VazgeÃ§ (Esc)',
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
@@ -7932,7 +7934,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     ),
                   ),
 
-            // ── 2. SATIR: Başlık Adı Alanı ──
+            // â”€â”€ 2. SATIR: BaÅŸlÄ±k AdÄ± AlanÄ± â”€â”€
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: SizedBox(
@@ -7954,8 +7956,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                   ),
                   decoration: InputDecoration(
                     hintText: _draftIsTask
-                        ? 'Görev başlığı yazın... (Takvimden tutup saatini ayarlayın)'
-                        : 'Etkinlik başlığı yazın... (Takvimden tutup saatini ayarlayın)',
+                        ? 'GÃ¶rev baÅŸlÄ±ÄŸÄ± yazÄ±n... (Takvimden tutup saatini ayarlayÄ±n)'
+                        : 'Etkinlik baÅŸlÄ±ÄŸÄ± yazÄ±n... (Takvimden tutup saatini ayarlayÄ±n)',
                     hintStyle: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.normal,
@@ -7989,7 +7991,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     ),
                                   ),
                                   child: Text(
-                                    '⚡ $_draftTag',
+                                    'âš¡ $_draftTag',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
@@ -8054,14 +8056,14 @@ class _CalendarScreenState extends State<CalendarScreen>
 
             const SizedBox(height: 6),
 
-            // ── 3. SATIR: Tek Satırda Başlangıç - Bitiş Saatleri ve Tarih ──
+            // â”€â”€ 3. SATIR: Tek SatÄ±rda BaÅŸlangÄ±Ã§ - BitiÅŸ Saatleri ve Tarih â”€â”€
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    // Tarih Seçici Chip
+                    // Tarih SeÃ§ici Chip
                     InkWell(
                       borderRadius: BorderRadius.circular(8),
                       onTap: () async {
@@ -8123,7 +8125,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       ),
                     ),
                     const SizedBox(width: 6),
-                    // Başlangıç - Bitiş Saatleri Tek Satırda
+                    // BaÅŸlangÄ±Ã§ - BitiÅŸ Saatleri Tek SatÄ±rda
                     if (!_draftIsAllDay) ...[
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
@@ -8182,7 +8184,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Text(
-                          '—',
+                          'â€”',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: isDark ? Colors.white54 : Colors.black54,
@@ -8259,10 +8261,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                       ),
                     ],
                     const SizedBox(width: 6),
-                    // Tüm Gün Seçeneği
+                    // TÃ¼m GÃ¼n SeÃ§eneÄŸi
                     FilterChip(
                       label: const Text(
-                        'Tüm Gün',
+                        'TÃ¼m GÃ¼n',
                         style: TextStyle(fontSize: 11),
                       ),
                       selected: _draftIsAllDay,
@@ -8274,7 +8276,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         });
                       },
                     ),
-                    // Hızlı Süre Seçenekleri (30 dk, 40 dk, 1 sa, 1.5 sa, 2 sa, 3 sa)
+                    // HÄ±zlÄ± SÃ¼re SeÃ§enekleri (30 dk, 40 dk, 1 sa, 1.5 sa, 2 sa, 3 sa)
                     for (final preset in const [
                       (minutes: 30, label: '30 dk'),
                       (minutes: 40, label: '40 dk'),
@@ -8328,7 +8330,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       ),
                     ],
                     const SizedBox(width: 6),
-                    // Aylık Görünümde Göster Seçeneği (Hızlı Erişim)
+                    // AylÄ±k GÃ¶rÃ¼nÃ¼mde GÃ¶ster SeÃ§eneÄŸi (HÄ±zlÄ± EriÅŸim)
                     FilterChip(
                       avatar: Icon(
                         Icons.calendar_view_month,
@@ -8338,7 +8340,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                             : Colors.grey,
                       ),
                       label: const Text(
-                        'Aylık',
+                        'AylÄ±k',
                         style: TextStyle(fontSize: 11),
                       ),
                       selected: _draftShowInMonthView,
@@ -8357,7 +8359,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
             ),
 
-            // ── YUKARI KAYDIRINCA AÇILAN DETAYLAR (Etkinlik veya Görev'e Göre Değişen Bölüm) ──
+            // â”€â”€ YUKARI KAYDIRINCA AÃ‡ILAN DETAYLAR (Etkinlik veya GÃ¶rev'e GÃ¶re DeÄŸiÅŸen BÃ¶lÃ¼m) â”€â”€
             if (_draftSheetExpanded) ...[
               const SizedBox(height: 6),
               const Divider(height: 1),
@@ -8367,9 +8369,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 1. Renk Seçimi
+                      // 1. Renk SeÃ§imi
                       Text(
-                        _draftIsTask ? 'Görev Rengi' : 'Etkinlik Rengi',
+                        _draftIsTask ? 'GÃ¶rev Rengi' : 'Etkinlik Rengi',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -8421,9 +8423,9 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 12),
 
-                      // 2. Kategori (Etkinlik vs Görev'e göre farklı liste)
+                      // 2. Kategori (Etkinlik vs GÃ¶rev'e gÃ¶re farklÄ± liste)
                       Text(
-                        _draftIsTask ? 'Görev Kategorisi' : 'Etkinlik Kategorisi',
+                        _draftIsTask ? 'GÃ¶rev Kategorisi' : 'Etkinlik Kategorisi',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -8508,7 +8510,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 12),
 
-                      // 3. Önem Derecesi & Proje Bağlantısı
+                      // 3. Ã–nem Derecesi & Proje BaÄŸlantÄ±sÄ±
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -8517,7 +8519,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Önem Derecesi',
+                                  'Ã–nem Derecesi',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -8540,7 +8542,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     ),
                                     ChoiceChip(
                                       label: const Text(
-                                        'Önemli !',
+                                        'Ã–nemli !',
                                         style: TextStyle(fontSize: 11),
                                       ),
                                       selected: _draftImportance == 1,
@@ -8571,7 +8573,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Proje Bağlantısı',
+                                  'Proje BaÄŸlantÄ±sÄ±',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -8628,7 +8630,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 12),
 
-                      // 4. Tekrarlama & Bildirim Ayarları
+                      // 4. Tekrarlama & Bildirim AyarlarÄ±
                       const Text(
                         'Tekrarlama:',
                         style: TextStyle(
@@ -8653,7 +8655,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                           ChoiceChip(
                             label: const Text(
-                              'Her Gün',
+                              'Her GÃ¼n',
                               style: TextStyle(fontSize: 11),
                             ),
                             selected: _draftRecurrenceRule == 'FREQ=DAILY',
@@ -8664,7 +8666,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                           ChoiceChip(
                             label: const Text(
-                              'Haftalık',
+                              'HaftalÄ±k',
                               style: TextStyle(fontSize: 11),
                             ),
                             selected:
@@ -8677,7 +8679,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                           ChoiceChip(
                             label: const Text(
-                              'Aylık',
+                              'AylÄ±k',
                               style: TextStyle(fontSize: 11),
                             ),
                             selected:
@@ -8700,7 +8702,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                   ? RRuleTranslator.translate(
                                       _draftRecurrenceRule,
                                     )
-                                  : 'Özel Tekrar...',
+                                  : 'Ã–zel Tekrar...',
                               style: const TextStyle(fontSize: 11),
                             ),
                             visualDensity: VisualDensity.compact,
@@ -8727,7 +8729,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       const SizedBox(height: 10),
 
                       const Text(
-                        'Hatırlatıcı Bildirim:',
+                        'HatÄ±rlatÄ±cÄ± Bildirim:',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -8739,11 +8741,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                         runSpacing: 4,
                         children: [
                           for (final entry in const [
-                            MapEntry<int, String>(0, 'Zamanında'),
-                            MapEntry<int, String>(10, '10 dk önce'),
-                            MapEntry<int, String>(30, '30 dk önce'),
-                            MapEntry<int, String>(60, '1 saat önce'),
-                            MapEntry<int, String>(1440, '1 gün önce'),
+                            MapEntry<int, String>(0, 'ZamanÄ±nda'),
+                            MapEntry<int, String>(10, '10 dk Ã¶nce'),
+                            MapEntry<int, String>(30, '30 dk Ã¶nce'),
+                            MapEntry<int, String>(60, '1 saat Ã¶nce'),
+                            MapEntry<int, String>(1440, '1 gÃ¼n Ã¶nce'),
                           ])
                             FilterChip(
                               label: Text(
@@ -8769,7 +8771,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 10),
 
-                      // Aylık Görünümde Göster Seçeneği (Hem Etkinlik Hem Görev)
+                      // AylÄ±k GÃ¶rÃ¼nÃ¼mde GÃ¶ster SeÃ§eneÄŸi (Hem Etkinlik Hem GÃ¶rev)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -8789,7 +8791,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                'Aylık Görünümde Göster',
+                                'AylÄ±k GÃ¶rÃ¼nÃ¼mde GÃ¶ster',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -8809,7 +8811,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 10),
 
-                      // 5. Tür'e Özel Ayarlar (Etkinlik vs Görev)
+                      // 5. TÃ¼r'e Ã–zel Ayarlar (Etkinlik vs GÃ¶rev)
                       if (!_draftIsTask) ...[
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -8830,7 +8832,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               const SizedBox(width: 8),
                               const Expanded(
                                 child: Text(
-                                  'Etkinlik İstatistik / Süre Takibi Etkin',
+                                  'Etkinlik Ä°statistik / SÃ¼re Takibi Etkin',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -8847,9 +8849,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                         ),
                       ] else ...[
-                        // Görev seçiliyse Üst Görev (Super Task) bağlama seçeneği
+                        // GÃ¶rev seÃ§iliyse Ãœst GÃ¶rev (Super Task) baÄŸlama seÃ§eneÄŸi
                         const Text(
-                          'Üst Görev (Super Task) Bağlantısı:',
+                          'Ãœst GÃ¶rev (Super Task) BaÄŸlantÄ±sÄ±:',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -8876,7 +8878,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                             const DropdownMenuItem<String?>(
                               value: null,
                               child: Text(
-                                'Bağımsız Görev (Üst Görev Yok)',
+                                'BaÄŸÄ±msÄ±z GÃ¶rev (Ãœst GÃ¶rev Yok)',
                                 style: TextStyle(fontSize: 12),
                               ),
                             ),
@@ -8902,15 +8904,15 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 10),
 
-                      // 6. Açıklama / Not Alanı
+                      // 6. AÃ§Ä±klama / Not AlanÄ±
                       TextField(
                         controller: _draftDetailsCtrl,
                         maxLines: 2,
                         style: const TextStyle(fontSize: 12.5),
                         decoration: InputDecoration(
                           labelText: _draftIsTask
-                              ? 'Görev Detayı / Notlar'
-                              : 'Etkinlik Açıklaması / Notlar',
+                              ? 'GÃ¶rev DetayÄ± / Notlar'
+                              : 'Etkinlik AÃ§Ä±klamasÄ± / Notlar',
                           labelStyle: const TextStyle(fontSize: 12),
                           isDense: true,
                           border: OutlineInputBorder(
@@ -8921,7 +8923,7 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                       const SizedBox(height: 10),
 
-                      // 7. Gelişmiş Tam Ekran Form / Proje Ekle Kısayolları
+                      // 7. GeliÅŸmiÅŸ Tam Ekran Form / Proje Ekle KÄ±sayollarÄ±
                       Row(
                         children: [
                           TextButton.icon(
@@ -8935,7 +8937,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               if (isT) {
                                 _pushRouteWithSnapshotUndo(
                                   appState: appState,
-                                  actionLabel: 'Yeni görev eklendi',
+                                  actionLabel: 'Yeni gÃ¶rev eklendi',
                                   builder: (context) => TaskFormScreen(
                                     initialDate: curFrom,
                                     initialTag: curTag,
@@ -8958,7 +8960,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                             icon: const Icon(Icons.open_in_full, size: 15),
                             label: Text(
                               _draftIsTask
-                                  ? 'Tam Ekran Görev Formu'
+                                  ? 'Tam Ekran GÃ¶rev Formu'
                                   : 'Tam Ekran Etkinlik Formu',
                               style: const TextStyle(fontSize: 11.5),
                             ),
@@ -8981,7 +8983,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               color: Colors.purple,
                             ),
                             label: const Text(
-                              'Yeni Proje Oluştur',
+                              'Yeni Proje OluÅŸtur',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: Colors.purple,
@@ -9249,9 +9251,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                     }
                   }
 
-                  // Pencere açık kaldığı sürece bu oturumda "yapıldı" işaretlenen
-                  // başka güne ait (rollover/tekrarlı) görevleri anında kaybetmeyip
-                  // listenin altında tamamlanmış olarak tut:
+                  // Pencere aÃ§Ä±k kaldÄ±ÄŸÄ± sÃ¼rece bu oturumda "yapÄ±ldÄ±" iÅŸaretlenen
+                  // baÅŸka gÃ¼ne ait (rollover/tekrarlÄ±) gÃ¶revleri anÄ±nda kaybetmeyip
+                  // listenin altÄ±nda tamamlanmÄ±ÅŸ olarak tut:
                   for (final retainedId in sessionRetainedTaskIds) {
                     if (seenIds.contains(retainedId) ||
                         seenIds.contains('rollover_$retainedId')) {
@@ -9271,7 +9273,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   }
 
                   // Sort completed TaskItems to the end.
-                  // Animasyonu devam eden görevler animasyon bitene kadar yerinden oynamasın.
+                  // Animasyonu devam eden gÃ¶revler animasyon bitene kadar yerinden oynamasÄ±n.
                   displayItems.sort((a, b) {
                     final aDone =
                         (a is TaskItem &&
@@ -9301,7 +9303,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${date.day}/${date.month}/${date.year} Tüm Gün Planları',
+                        '${date.day}/${date.month}/${date.year} TÃ¼m GÃ¼n PlanlarÄ±',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -9379,7 +9381,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                       );
                                                       _showUndoSnackBar(
                                                         item.isHidden
-                                                            ? '"${item.title}" gösterildi'
+                                                            ? '"${item.title}" gÃ¶sterildi'
                                                             : '"${item.title}" gizlendi',
                                                         () {
                                                           appState.hideEvent(
@@ -9421,7 +9423,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                         _pushRouteWithSnapshotUndo(
                                                           appState: appState,
                                                           actionLabel:
-                                                              '"${originalItem.title}" düzenlendi',
+                                                              '"${originalItem.title}" dÃ¼zenlendi',
                                                           builder: (context) =>
                                                               EventFormScreen(
                                                                 existingEvent:
@@ -9731,7 +9733,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                             ),
                                                       ),
                                                       child: const Text(
-                                                        'Yapıldı ✓',
+                                                        'YapÄ±ldÄ± âœ“',
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 11,
@@ -9801,7 +9803,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                       );
                                                       _showUndoSnackBar(
                                                         item.isHidden
-                                                            ? '"${item.title}" gösterildi'
+                                                            ? '"${item.title}" gÃ¶sterildi'
                                                             : '"${item.title}" gizlendi',
                                                         () {
                                                           appState.hideTask(
@@ -9845,7 +9847,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                         _pushRouteWithSnapshotUndo(
                                                           appState: appState,
                                                           actionLabel:
-                                                              '"${originalItem.title}" düzenlendi',
+                                                              '"${originalItem.title}" dÃ¼zenlendi',
                                                           builder: (context) =>
                                                               TaskFormScreen(
                                                                 existingTask:
@@ -9949,10 +9951,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                               )
                                                               ? (item.title
                                                                         .startsWith(
-                                                                          '⚠️',
+                                                                          'âš ï¸',
                                                                         )
                                                                     ? item.title
-                                                                    : '⚠️ ${item.title}')
+                                                                    : 'âš ï¸ ${item.title}')
                                                               : item.title,
                                                         ),
                                                       ),
@@ -9990,18 +9992,18 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       } catch (_) {}
                                       final titleText = linkedProject != null
                                           ? (item.isSkipped
-                                                ? '📊 ${linkedProject.title}: Pas ${appState.getPasCount(linkedProject.id, item.sessionDate)}'
+                                                ? 'ğŸ“Š ${linkedProject.title}: Pas ${appState.getPasCount(linkedProject.id, item.sessionDate)}'
                                                 : (linkedProject
                                                               .evaluationType ==
                                                           'PERCENTAGE'
                                                       ? (item.performancePercent !=
                                                                 null
-                                                            ? '📊 ${linkedProject.title}: %${item.performancePercent!.toStringAsFixed(0)}'
+                                                            ? 'ğŸ“Š ${linkedProject.title}: %${item.performancePercent!.toStringAsFixed(0)}'
                                                             : (item.score > 0
-                                                                  ? '📊 ${linkedProject.title}: %${item.score.toStringAsFixed(0)}'
-                                                                  : '📊 ${linkedProject.title}'))
-                                                      : '📊 ${linkedProject.title}: ${item.score.toStringAsFixed(0)} Puan'))
-                                          : '📊 Değerlendirme';
+                                                                  ? 'ğŸ“Š ${linkedProject.title}: %${item.score.toStringAsFixed(0)}'
+                                                                  : 'ğŸ“Š ${linkedProject.title}'))
+                                                      : 'ğŸ“Š ${linkedProject.title}: ${item.score.toStringAsFixed(0)} Puan'))
+                                          : 'ğŸ“Š DeÄŸerlendirme';
                                       final color = linkedProject != null
                                           ? (item.isSkipped
                                                 ? Colors.red.shade400
@@ -10152,10 +10154,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                         context: context,
                                                         builder: (context) => AlertDialog(
                                                           title: const Text(
-                                                            'Şeriti Sil',
+                                                            'Åeriti Sil',
                                                           ),
                                                           content: const Text(
-                                                            'Bu şeriti silmek istediğinize emin misiniz?',
+                                                            'Bu ÅŸeriti silmek istediÄŸinize emin misiniz?',
                                                           ),
                                                           actions: [
                                                             TextButton(
@@ -10164,7 +10166,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                                     context,
                                                                   ),
                                                               child: const Text(
-                                                                'İptal',
+                                                                'Ä°ptal',
                                                               ),
                                                             ),
                                                             ElevatedButton(
@@ -10243,7 +10245,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         Padding(
                           padding: const EdgeInsets.only(top: 4.0, left: 8.0),
                           child: Text(
-                            '+$remainingTasks görev',
+                            '+$remainingTasks gÃ¶rev',
                             style: const TextStyle(
                               color: Colors.grey,
                               fontWeight: FontWeight.bold,
@@ -10359,8 +10361,8 @@ class _CalendarScreenState extends State<CalendarScreen>
           isCompleted = item.isCompleted;
         } else if (item is ProjectEvaluation) {
           title = linkedProject != null
-              ? '📊 ${linkedProject.title} Değerlendirmesi'
-              : '📊 Değerlendirme';
+              ? 'ğŸ“Š ${linkedProject.title} DeÄŸerlendirmesi'
+              : 'ğŸ“Š DeÄŸerlendirme';
           tag = 'Performans Logu';
         }
 
@@ -10386,7 +10388,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           final endStr =
               "${effectiveTo.day}/${effectiveTo.month}/${effectiveTo.year}${item.isAllDay ? '' : ' ${effectiveTo.hour.toString().padLeft(2, '0')}:${effectiveTo.minute.toString().padLeft(2, '0')}'}";
           dateInfo = item.isAllDay
-              ? "Tüm Gün: ${effectiveFrom.day}/${effectiveFrom.month}/${effectiveFrom.year}"
+              ? "TÃ¼m GÃ¼n: ${effectiveFrom.day}/${effectiveFrom.month}/${effectiveFrom.year}"
               : "$startStr - $endStr";
         } else if (item is TaskItem && item.from != null) {
           final origFrom = item.from!;
@@ -10411,7 +10413,7 @@ class _CalendarScreenState extends State<CalendarScreen>
           final endStr =
               "${effectiveTo.day}/${effectiveTo.month}/${effectiveTo.year}${item.isAllDay ? '' : ' ${effectiveTo.hour.toString().padLeft(2, '0')}:${effectiveTo.minute.toString().padLeft(2, '0')}'}";
           dateInfo = item.isAllDay
-              ? "Tüm Gün: ${effectiveFrom.day}/${effectiveFrom.month}/${effectiveFrom.year}"
+              ? "TÃ¼m GÃ¼n: ${effectiveFrom.day}/${effectiveFrom.month}/${effectiveFrom.year}"
               : "$startStr - $endStr";
         }
 
@@ -10457,7 +10459,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               if (linkedProject != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Bağlı Proje: ${linkedProject.title}',
+                  'BaÄŸlÄ± Proje: ${linkedProject.title}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Colors.blue,
@@ -10496,11 +10498,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                 ? '%${eval.score.toStringAsFixed(0)}'
                                                 : 'Oran Girilmedi'))
                                     : (proj.isNegativeGoal
-                                          ? '${eval.score.toStringAsFixed(0)} (Hedef: ${proj.targetValue.toStringAsFixed(0)}), Başarı: %${successPercent.toStringAsFixed(0)}'
+                                          ? '${eval.score.toStringAsFixed(0)} (Hedef: ${proj.targetValue.toStringAsFixed(0)}), BaÅŸarÄ±: %${successPercent.toStringAsFixed(0)}'
                                           : '${eval.score.toStringAsFixed(0)} (Hedef: ${proj.targetValue.toStringAsFixed(0)})');
-                                return '$perfText, Brüt: $grossStr, Net: $netStr';
+                                return '$perfText, BrÃ¼t: $grossStr, Net: $netStr';
                               }())
-                            : 'Değerlendirilmemiş',
+                            : 'DeÄŸerlendirilmemiÅŸ',
                         style: TextStyle(
                           color: dailyEval != null
                               ? (dailyEval.isSkipped
@@ -10556,8 +10558,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                   icon: const Icon(Icons.analytics, size: 16),
                   label: Text(
                     dailyEval != null
-                        ? 'Değerlendirmeyi Düzenle'
-                        : 'Projeyi Değerlendir',
+                        ? 'DeÄŸerlendirmeyi DÃ¼zenle'
+                        : 'Projeyi DeÄŸerlendir',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.purple.shade50,
@@ -10572,7 +10574,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ] else if (isDeletedProject && deletedProjectTitle != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Bağlı Proje: $deletedProjectTitle',
+                  'BaÄŸlÄ± Proje: $deletedProjectTitle',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Colors.grey,
@@ -10586,12 +10588,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                   builder: (ctx) {
                     final parentEv = appState.getEventById(item.parentEventId!);
                     final parentTitle =
-                        parentEv?.title ?? '(Silinmiş Etkinlik)';
+                        parentEv?.title ?? '(SilinmiÅŸ Etkinlik)';
                     final refText = item.followUpReference == 'start'
-                        ? 'başlangıcına'
-                        : 'bitişine';
+                        ? 'baÅŸlangÄ±cÄ±na'
+                        : 'bitiÅŸine';
                     final offsetText = item.followUpOffsetMinutes == 0
-                        ? 'hemen ardına'
+                        ? 'hemen ardÄ±na'
                         : '${item.followUpOffsetMinutes} dk sonra';
                     return Container(
                       padding: const EdgeInsets.all(8),
@@ -10606,7 +10608,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Bağlı: "$parentTitle" $refText göre $offsetText',
+                              'BaÄŸlÄ±: "$parentTitle" $refText gÃ¶re $offsetText',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Colors.blue,
@@ -10616,14 +10618,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                           IconButton(
                             icon: const Icon(Icons.link_off, size: 16),
-                            tooltip: 'Bağlantıyı Kopar',
+                            tooltip: 'BaÄŸlantÄ±yÄ± Kopar',
                             onPressed: () {
                               appState.unlinkFollowUp(item.id);
                               Navigator.pop(ctx);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                    'Bağlantı koparıldı (artık bağımsız).',
+                                    'BaÄŸlantÄ± koparÄ±ldÄ± (artÄ±k baÄŸÄ±msÄ±z).',
                                   ),
                                 ),
                               );
@@ -10643,7 +10645,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     return Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        '🔗 Bu etkinliğe bağlı ${children.length} takip eden kayıt var',
+                        'ğŸ”— Bu etkinliÄŸe baÄŸlÄ± ${children.length} takip eden kayÄ±t var',
                         style: TextStyle(
                           fontSize: 11,
                           fontStyle: FontStyle.italic,
@@ -10672,7 +10674,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   Navigator.pop(context);
                 },
                 child: Text(
-                  item.isInProgress ? 'Yapılmıyor Yap' : 'Yapılıyor Yap',
+                  item.isInProgress ? 'YapÄ±lmÄ±yor Yap' : 'YapÄ±lÄ±yor Yap',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: item.isInProgress
@@ -10695,7 +10697,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   Navigator.pop(context);
                 },
                 child: Text(
-                  item.isCompleted ? 'Tamamlanmadı' : 'Tamamlandı',
+                  item.isCompleted ? 'TamamlanmadÄ±' : 'TamamlandÄ±',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
@@ -10728,7 +10730,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       );
                     },
                     icon: const Icon(Icons.copy_all, size: 16),
-                    label: const Text('Başka Güne Kopyala'),
+                    label: const Text('BaÅŸka GÃ¼ne Kopyala'),
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.indigo.shade700,
                     ),
@@ -10743,7 +10745,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       );
                     },
                     icon: const Icon(Icons.playlist_add, size: 16),
-                    label: const Text('Takip Eden Kayıt'),
+                    label: const Text('Takip Eden KayÄ±t'),
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.blue.shade700,
                     ),
@@ -10755,7 +10757,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         appState.hideEvent(item.id, !isHidden);
                         _showUndoSnackBar(
                           isHidden
-                              ? '"$title" gösterildi'
+                              ? '"$title" gÃ¶sterildi'
                               : '"$title" gizlendi',
                           () {
                             appState.hideEvent(item.id, isHidden);
@@ -10765,7 +10767,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         appState.hideTask(item.id, !isHidden);
                         _showUndoSnackBar(
                           isHidden
-                              ? '"$title" gösterildi'
+                              ? '"$title" gÃ¶sterildi'
                               : '"$title" gizlendi',
                           () {
                             appState.hideTask(item.id, isHidden);
@@ -10774,7 +10776,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       }
                     },
                     child: Text(
-                      isHidden ? 'Göster' : 'Gizle',
+                      isHidden ? 'GÃ¶ster' : 'Gizle',
                       style: const TextStyle(color: Colors.orange),
                     ),
                   ),
@@ -10796,14 +10798,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                       if (item is Event) {
                         _pushRouteWithSnapshotUndo(
                           appState: appState,
-                          actionLabel: '"${item.title}" düzenlendi',
+                          actionLabel: '"${item.title}" dÃ¼zenlendi',
                           builder: (context) =>
                               EventFormScreen(existingEvent: item),
                         );
                       } else if (item is TaskItem) {
                         _pushRouteWithSnapshotUndo(
                           appState: appState,
-                          actionLabel: '"${item.title}" düzenlendi',
+                          actionLabel: '"${item.title}" dÃ¼zenlendi',
                           builder: (context) =>
                               TaskFormScreen(existingTask: item),
                         );
@@ -10817,7 +10819,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       }
                     }
                   },
-                  child: const Text('Düzenle'),
+                  child: const Text('DÃ¼zenle'),
                 ),
                 TextButton.icon(
                   onPressed: () {
@@ -10899,7 +10901,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       isPast = item.isCompleted;
     } else if (item is ProjectEvaluation) {
       color = Colors.blue;
-      title = 'Değerlendirme';
+      title = 'DeÄŸerlendirme';
     }
     if (isPast) color = color.withValues(alpha: 0.4);
 
@@ -10990,14 +10992,14 @@ class _CalendarScreenState extends State<CalendarScreen>
           context: context,
           builder: (context) {
             return AlertDialog(
-              title: const Text('İstatistik Uyarısı'),
+              title: const Text('Ä°statistik UyarÄ±sÄ±'),
               content: Text(
-                'Bu değerlendirmeyi $actionText genel istatistiklerinizi etkileyecektir. Devam etmek istiyor musunuz?',
+                'Bu deÄŸerlendirmeyi $actionText genel istatistiklerinizi etkileyecektir. Devam etmek istiyor musunuz?',
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Hayır'),
+                  child: const Text('HayÄ±r'),
                 ),
                 ElevatedButton(
                   onPressed: () => Navigator.pop(context, true),
@@ -11016,4 +11018,478 @@ class _CalendarScreenState extends State<CalendarScreen>
 
   void _showProjectEvaluationDialog(
     BuildContext context,
-... [truncated for diff preview]
+    Project project,
+    DateTime sessionDate, {
+    double? defaultDuration,
+  }) {
+    showProjectEvaluationDialog(
+      context: context,
+      project: project,
+      date: sessionDate,
+      onSaved: () {
+        setState(() {});
+      },
+    );
+  }
+
+  void _handleRecurringAction(
+    BuildContext context,
+    dynamic item,
+    DateTime tappedDate,
+    bool isDelete,
+  ) {
+    final isTask = item is TaskItem;
+    final typeName = isTask ? 'GÃ¶revi' : 'EtkinliÄŸi';
+    final pluralName = isTask ? 'GÃ¶revleri' : 'Etkinlikleri';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(isDelete ? '$typeName Sil' : '$typeName DÃ¼zenle'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  isDelete
+                      ? 'Sadece bu $typeName sil'
+                      : 'Sadece bu $typeName deÄŸiÅŸtir',
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _executeRecurringAction(
+                    context,
+                    item,
+                    tappedDate,
+                    isDelete,
+                    0,
+                  );
+                },
+              ),
+              ListTile(
+                title: Text(
+                  isDelete
+                      ? 'Bundan ve sonraki $pluralName sil'
+                      : 'Bundan ve sonraki $pluralName deÄŸiÅŸtir',
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _executeRecurringAction(
+                    context,
+                    item,
+                    tappedDate,
+                    isDelete,
+                    1,
+                  );
+                },
+              ),
+              if (isDelete && isTask)
+                ListTile(
+                  title: Text(
+                    isTask
+                        ? 'Bu serinin tamamlanmÄ±ÅŸ tÃ¼m kopyalarÄ±nÄ± sil'
+                        : 'Bu serinin tÃ¼m kopyalarÄ±nÄ± sil',
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    final appState = Provider.of<AppState>(
+                      context,
+                      listen: false,
+                    );
+                    if (isTask) {
+                      final deletedTasks = appState.tasks
+                          .where(
+                            (t) => t.seriesId == item.seriesId && t.isCompleted,
+                          )
+                          .toList();
+                      appState.deleteCompletedTasksInSeries(item.seriesId);
+                      _showUndoSnackBar(
+                        'Serideki tamamlanmÄ±ÅŸ kopyalar silindi',
+                        () {
+                          for (var t in deletedTasks) {
+                            appState.addTask(t);
+                          }
+                        },
+                      );
+                    } else {
+                      final deletedEvents = appState.events
+                          .where((e) => e.seriesId == item.seriesId)
+                          .toList();
+                      appState.deleteEventSeries(item.seriesId);
+                      _showUndoSnackBar('Serideki tÃ¼m kopyalar silindi', () {
+                        for (var e in deletedEvents) {
+                          appState.addEvent(e);
+                        }
+                      });
+                    }
+                  },
+                ),
+              ListTile(
+                title: Text(
+                  isDelete
+                      ? 'TÃ¼m $pluralName sil (TÃ¼m Seri)'
+                      : 'TÃ¼m $pluralName deÄŸiÅŸtir (TÃ¼m Seri)',
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _executeRecurringAction(
+                    context,
+                    item,
+                    tappedDate,
+                    isDelete,
+                    2,
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _executeRecurringAction(
+    BuildContext context,
+    dynamic item,
+    DateTime tappedDate,
+    bool isDelete,
+    int option,
+  ) {
+    final appState = Provider.of<AppState>(context, listen: false);
+    final List<Event> preRecurringEvents = List<Event>.from(appState.events);
+    final List<TaskItem> preRecurringTasks = List<TaskItem>.from(
+      appState.tasks,
+    );
+    final resolved = _getOriginalItem(item, appState);
+    item = resolved;
+
+    DateTime originalStart = item is Event
+        ? item.from
+        : (item as TaskItem).from!;
+    DateTime occurrenceStart = DateTime(
+      tappedDate.year,
+      tappedDate.month,
+      tappedDate.day,
+      originalStart.hour,
+      originalStart.minute,
+      originalStart.second,
+    );
+
+    DateTime originalEnd = item is Event
+        ? item.to
+        : (item as TaskItem).to ?? originalStart;
+    Duration duration = originalEnd.difference(originalStart);
+    DateTime occurrenceEnd = occurrenceStart.add(duration);
+
+    if (option == 2) {
+      if (isDelete) {
+        if (item is Event) {
+          final deleted = item;
+          if (item.seriesId != null) {
+            final deletedEvents = appState.events
+                .where((e) => e.seriesId == item.seriesId)
+                .toList();
+            appState.deleteEventSeries(item.seriesId!);
+            _showUndoSnackBar('"${deleted.title}" tÃ¼m serisi silindi', () {
+              for (var e in deletedEvents) {
+                appState.addEvent(e);
+              }
+            });
+          }
+        }
+        if (item is TaskItem) {
+          final deleted = item;
+          final deletedTasks = appState.tasks
+              .where((t) => t.seriesId == item.seriesId)
+              .toList();
+          appState.deleteTaskSeries(item.seriesId);
+          _showUndoSnackBar('"${deleted.title}" tÃ¼m serisi silindi', () {
+            for (var t in deletedTasks) {
+              appState.addTask(t);
+            }
+          });
+        }
+      } else {
+        if (item is Event) {
+          _pushRouteWithSnapshotUndo(
+            appState: appState,
+            actionLabel: '"${item.title}" tÃ¼m serisi dÃ¼zenlendi',
+            preCapturedEvents: preRecurringEvents,
+            preCapturedTasks: preRecurringTasks,
+            builder: (context) => EventFormScreen(existingEvent: item),
+          );
+        } else if (item is TaskItem) {
+          _pushRouteWithSnapshotUndo(
+            appState: appState,
+            actionLabel: '"${item.title}" tÃ¼m serisi dÃ¼zenlendi',
+            preCapturedEvents: preRecurringEvents,
+            preCapturedTasks: preRecurringTasks,
+            builder: (context) => TaskFormScreen(existingTask: item),
+          );
+        }
+      }
+      return;
+    }
+
+    if (option == 0) {
+      List<DateTime> exceptions = List.from(
+        (item is Event
+                ? item.recurrenceExceptionDates
+                : (item as TaskItem).recurrenceExceptionDates) ??
+            [],
+      );
+      exceptions.add(occurrenceStart);
+
+      if (item is Event) {
+        final originalEvent = item;
+        final updatedOriginal = Event(
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          from: item.from,
+          to: item.to,
+          isAllDay: item.isAllDay,
+          colorValue: item.colorValue,
+          tag: item.tag,
+          importance: item.importance,
+          reminderTime: item.reminderTime,
+          recurrenceRule: item.recurrenceRule,
+          recurrenceExceptionDates: exceptions,
+          projectId: item.projectId,
+        );
+        appState.updateEvent(updatedOriginal);
+
+        if (isDelete) {
+          _showUndoSnackBar('"${item.title}" tekrarÄ± silindi', () {
+            appState.updateEvent(originalEvent);
+          });
+        }
+
+        if (!isDelete) {
+          final cloneId = IdGenerator.generate(
+            '${item.title}_istisna_tekrar',
+            date: occurrenceStart,
+          );
+          final clone = Event(
+            id: cloneId,
+            title: item.title,
+            description: item.description,
+            from: occurrenceStart,
+            to: occurrenceEnd,
+            isAllDay: item.isAllDay,
+            colorValue: item.colorValue,
+            tag: item.tag,
+            importance: item.importance,
+            reminderTime: item.reminderTime,
+            recurrenceRule: null,
+            recurrenceExceptionDates: null,
+            projectId: item.projectId,
+            seriesId: item.seriesId,
+          );
+          appState.addEvent(clone);
+
+          _pushRouteWithSnapshotUndo(
+            appState: appState,
+            actionLabel: '"${item.title}" tekrarÄ± dÃ¼zenlendi',
+            preCapturedEvents: preRecurringEvents,
+            preCapturedTasks: preRecurringTasks,
+            builder: (context) => EventFormScreen(
+              existingEvent: clone,
+              isSingleOccurrenceEdit: true,
+            ),
+          );
+        }
+      } else if (item is TaskItem) {
+        final originalTask = item;
+        final updatedOriginal = TaskItem(
+          id: item.id,
+          title: item.title,
+          details: item.details,
+          isCompleted: item.isCompleted,
+          from: item.from,
+          to: item.to,
+          isAllDay: item.isAllDay,
+          colorValue: item.colorValue,
+          tag: item.tag,
+          importance: item.importance,
+          recurrenceRule: item.recurrenceRule,
+          recurrenceExceptionDates: exceptions,
+          projectId: item.projectId,
+        );
+        appState.updateTask(updatedOriginal);
+
+        if (isDelete) {
+          _showUndoSnackBar('"${item.title}" tekrarÄ± silindi', () {
+            appState.updateTask(originalTask);
+          });
+        }
+
+        if (!isDelete) {
+          final cloneId = IdGenerator.generate(
+            '${item.title}_istisna_tekrar',
+            date: occurrenceStart,
+          );
+          final clone = TaskItem(
+            id: cloneId,
+            title: item.title,
+            details: item.details,
+            isCompleted: item.isCompleted,
+            from: occurrenceStart,
+            to: occurrenceEnd,
+            isAllDay: item.isAllDay,
+            colorValue: item.colorValue,
+            tag: item.tag,
+            importance: item.importance,
+            recurrenceRule: null,
+            recurrenceExceptionDates: null,
+            projectId: item.projectId,
+            seriesId: item.seriesId,
+          );
+          appState.addTask(clone);
+
+          _pushRouteWithSnapshotUndo(
+            appState: appState,
+            actionLabel: '"${item.title}" tekrarÄ± dÃ¼zenlendi',
+            preCapturedEvents: preRecurringEvents,
+            preCapturedTasks: preRecurringTasks,
+            builder: (context) => TaskFormScreen(
+              existingTask: clone,
+              isSingleOccurrenceEdit: true,
+            ),
+          );
+        }
+      }
+      return;
+    }
+
+    if (option == 1) {
+      DateTime untilDate = occurrenceStart.subtract(const Duration(days: 1));
+      String untilStr =
+          "${untilDate.year}${untilDate.month.toString().padLeft(2, '0')}${untilDate.day.toString().padLeft(2, '0')}T235959Z";
+
+      String oldRule = item is Event
+          ? item.recurrenceRule!
+          : (item as TaskItem).recurrenceRule!;
+      List<String> parts = oldRule.split(';');
+      parts.removeWhere((p) => p.startsWith('UNTIL='));
+      parts.add('UNTIL=$untilStr');
+      String limitedRule = parts.join(';');
+
+      if (item is Event) {
+        final originalEvent = item;
+        final updatedOriginal = Event(
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          from: item.from,
+          to: item.to,
+          isAllDay: item.isAllDay,
+          colorValue: item.colorValue,
+          tag: item.tag,
+          importance: item.importance,
+          reminderTime: item.reminderTime,
+          recurrenceRule: limitedRule,
+          recurrenceExceptionDates: item.recurrenceExceptionDates,
+          projectId: item.projectId,
+        );
+        appState.updateEvent(updatedOriginal);
+
+        if (isDelete) {
+          _showUndoSnackBar('"${item.title}" sonraki tekrarlar silindi', () {
+            appState.updateEvent(originalEvent);
+          });
+        }
+
+        if (!isDelete) {
+          final cloneId = IdGenerator.generate(
+            '${item.title}_istisna_tekrar',
+            date: occurrenceStart,
+          );
+          final clone = Event(
+            id: cloneId,
+            title: item.title,
+            description: item.description,
+            from: occurrenceStart,
+            to: occurrenceEnd,
+            isAllDay: item.isAllDay,
+            colorValue: item.colorValue,
+            tag: item.tag,
+            importance: item.importance,
+            reminderTime: item.reminderTime,
+            recurrenceRule: oldRule,
+            recurrenceExceptionDates: null,
+            projectId: item.projectId,
+            seriesId: item.seriesId,
+          );
+          appState.addEvent(clone);
+
+          _pushRouteWithSnapshotUndo(
+            appState: appState,
+            actionLabel: '"${item.title}" sonraki tekrarlar dÃ¼zenlendi',
+            preCapturedEvents: preRecurringEvents,
+            preCapturedTasks: preRecurringTasks,
+            builder: (context) => EventFormScreen(existingEvent: clone),
+          );
+        }
+      } else if (item is TaskItem) {
+        final originalTask = item;
+        final updatedOriginal = TaskItem(
+          id: item.id,
+          title: item.title,
+          details: item.details,
+          isCompleted: item.isCompleted,
+          from: item.from,
+          to: item.to,
+          isAllDay: item.isAllDay,
+          colorValue: item.colorValue,
+          tag: item.tag,
+          importance: item.importance,
+          recurrenceRule: limitedRule,
+          recurrenceExceptionDates: item.recurrenceExceptionDates,
+          projectId: item.projectId,
+        );
+        appState.updateTask(updatedOriginal);
+
+        if (isDelete) {
+          _showUndoSnackBar('"${item.title}" sonraki tekrarlar silindi', () {
+            appState.updateTask(originalTask);
+          });
+        }
+
+        if (!isDelete) {
+          final cloneId = IdGenerator.generate(
+            '${item.title}_istisna_tekrar',
+            date: occurrenceStart,
+          );
+          final clone = TaskItem(
+            id: cloneId,
+            title: item.title,
+            details: item.details,
+            isCompleted: item.isCompleted,
+            from: occurrenceStart,
+            to: occurrenceEnd,
+            isAllDay: item.isAllDay,
+            colorValue: item.colorValue,
+            tag: item.tag,
+            importance: item.importance,
+            recurrenceRule: oldRule,
+            recurrenceExceptionDates: null,
+            projectId: item.projectId,
+            seriesId: item.seriesId,
+          );
+          appState.addTask(clone);
+
+          _pushRouteWithSnapshotUndo(
+            appState: appState,
+            actionLabel: '"${item.title}" sonraki tekrarlar dÃ¼zenlendi',
+            preCapturedEvents: preRecurringEvents,
+            preCapturedTasks: preRecurringTasks,
+            builder: (context) => TaskFormScreen(existingTask: clone),
+          );
+        }
+      }
+    }
+  }
+}
+

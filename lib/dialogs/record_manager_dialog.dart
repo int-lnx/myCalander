@@ -434,7 +434,7 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                                 ),
                               ),
                               child: const Text(
-                                'v3.34',
+                                'v3.35',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
@@ -1162,10 +1162,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 label: const Text('Her Gün', style: TextStyle(fontSize: 11.5)),
                 selected: _repeatFrequency == RepeatFrequencyType.daily,
                 onSelected: (val) {
-                  if (val)
+                  if (val) {
                     setState(
                       () => _repeatFrequency = RepeatFrequencyType.daily,
                     );
+                  }
                 },
               ),
               ChoiceChip(
@@ -1175,10 +1176,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 ),
                 selected: _repeatFrequency == RepeatFrequencyType.weekdays,
                 onSelected: (val) {
-                  if (val)
+                  if (val) {
                     setState(
                       () => _repeatFrequency = RepeatFrequencyType.weekdays,
                     );
+                  }
                 },
               ),
               ChoiceChip(
@@ -1188,10 +1190,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 ),
                 selected: _repeatFrequency == RepeatFrequencyType.weekends,
                 onSelected: (val) {
-                  if (val)
+                  if (val) {
                     setState(
                       () => _repeatFrequency = RepeatFrequencyType.weekends,
                     );
+                  }
                 },
               ),
               ChoiceChip(
@@ -1201,10 +1204,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 ),
                 selected: _repeatFrequency == RepeatFrequencyType.weekly,
                 onSelected: (val) {
-                  if (val)
+                  if (val) {
                     setState(
                       () => _repeatFrequency = RepeatFrequencyType.weekly,
                     );
+                  }
                 },
               ),
               ChoiceChip(
@@ -1214,10 +1218,11 @@ class _RecordManagerDialogState extends State<RecordManagerDialog>
                 ),
                 selected: _repeatFrequency == RepeatFrequencyType.customDays,
                 onSelected: (val) {
-                  if (val)
+                  if (val) {
                     setState(
                       () => _repeatFrequency = RepeatFrequencyType.customDays,
                     );
+                  }
                 },
               ),
             ],
