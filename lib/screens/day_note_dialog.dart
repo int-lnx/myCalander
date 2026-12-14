@@ -556,6 +556,10 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                               ),
                             ),
                             (() {
+                              final limitStatus = eval.getLimitStatus(project);
+                              final bool isReverseFail =
+                                  limitStatus == 'FAIL' &&
+                                  (eval.appliedReverseLimit ?? project.isReverseLimit);
                               final String rightLabel = eval.isSkipped
                                   ? 'Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)}'
                                   : (() {
@@ -565,10 +569,16 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                                         base =
                                             '%${eval.performancePercent!.toStringAsFixed(0)}';
                                       } else if (project.trackNumeric) {
-                                        base =
-                                            '${eval.score.toStringAsFixed(0)} Puan';
+                                        base = isReverseFail
+                                            ? eval.score.toStringAsFixed(0)
+                                            : '${eval.score.toStringAsFixed(0)} Puan';
                                       }
-                                      if (eval.isFailedByLimit) {
+                                      if (limitStatus == 'FAIL') {
+                                        if (isReverseFail) {
+                                          return base.isEmpty
+                                              ? 'Limit Aşımı'
+                                              : '$base · Limit Aşımı';
+                                        }
                                         final pasStr =
                                             'Pas ${widget.appState.getPasCount(project.id, eval.sessionDate)}';
                                         return base.isEmpty
@@ -580,19 +590,23 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                               if (rightLabel.isEmpty) {
                                 return const SizedBox.shrink();
                               }
+                              final Color rightColor =
+                                  (eval.isSkipped || limitStatus == 'FAIL')
+                                      ? Colors.red
+                                      : (limitStatus == 'EXACT'
+                                          ? Colors.amber.shade800
+                                          : (limitStatus == 'PASS'
+                                              ? Colors.green.shade700
+                                              : (eval.performancePercent != null &&
+                                                      eval.performancePercent == 0
+                                                  ? Colors.orange.shade800
+                                                  : Colors.green.shade700)));
                               return Text(
                                 rightLabel,
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: (eval.isSkipped || eval.isFailedByLimit)
-                                      ? Colors.red
-                                      : (eval.appliedLimit != null
-                                          ? Colors.green.shade700
-                                          : (eval.performancePercent != null &&
-                                                  eval.performancePercent == 0
-                                              ? Colors.orange.shade800
-                                              : Colors.green.shade700)),
+                                  color: rightColor,
                                 ),
                               );
                             })(),
@@ -2273,6 +2287,10 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
             Color badgeBg = Colors.purple.withValues(alpha: 0.10);
             Color badgeFg = Colors.purple.shade700;
             if (hasEval && !isSkipped) {
+              final limitStatus = eval.getLimitStatus(project);
+              final bool isReverseFail =
+                  limitStatus == 'FAIL' &&
+                  (eval.appliedReverseLimit ?? project.isReverseLimit);
               if (project.checkSteps.isNotEmpty) {
                 final totalSteps = eval.getEffectiveSteps(project.checkSteps).length;
                 final pctPart = (project.trackPercentage && eval.performancePercent != null)
@@ -2282,24 +2300,35 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
               } else if (project.trackPercentage && eval.performancePercent != null) {
                 badgeLabel = '%${eval.performancePercent!.toStringAsFixed(0)}';
               } else if (project.trackNumeric) {
-                badgeLabel = '${eval.score.toStringAsFixed(0)} Puan';
+                badgeLabel = isReverseFail
+                    ? eval.score.toStringAsFixed(0)
+                    : '${eval.score.toStringAsFixed(0)} Puan';
               } else if (eval.durationHours > 0) {
                 // Zaman tipinden log girilmiş ve yüzdesellik seçilmemişse sağ üst boş kalır
                 badgeLabel = null;
               } else {
                 badgeLabel = null;
               }
-              final bool isFailedLimit = eval.isFailedByLimit;
-              if (isFailedLimit) {
-                final pasCnt = widget.appState.getPasCount(project.id, eval.sessionDate);
-                badgeLabel = badgeLabel != null && badgeLabel.isNotEmpty
-                    ? '$badgeLabel · Pas $pasCnt'
-                    : 'Pas $pasCnt';
+              if (limitStatus == 'FAIL') {
+                if (isReverseFail) {
+                  badgeLabel = badgeLabel != null && badgeLabel.isNotEmpty
+                      ? '$badgeLabel · Limit Aşımı'
+                      : 'Limit Aşımı';
+                } else {
+                  final pasCnt = widget.appState.getPasCount(project.id, eval.sessionDate);
+                  badgeLabel = badgeLabel != null && badgeLabel.isNotEmpty
+                      ? '$badgeLabel · Pas $pasCnt'
+                      : 'Pas $pasCnt';
+                }
                 badgeBg = Colors.red.withValues(alpha: 0.16);
                 badgeFg = Colors.red.shade700;
+              } else if (limitStatus == 'EXACT') {
+                badgeLabel ??= durationStr.isNotEmpty ? durationStr : 'Limitte';
+                badgeBg = Colors.amber.withValues(alpha: 0.22);
+                badgeFg = Colors.amber.shade900;
               } else if (badgeLabel != null) {
                 final bool isZeroPct =
-                    eval.appliedLimit == null &&
+                    limitStatus == null &&
                     eval.performancePercent != null &&
                     eval.performancePercent == 0;
                 badgeBg = isZeroPct

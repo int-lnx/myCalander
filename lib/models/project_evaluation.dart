@@ -41,6 +41,30 @@ class ProjectEvaluation {
   /// Pas geçilmiş veya kayıt anındaki proje limitinin altında/üstünde kalmışsa true döner.
   bool get isEffectivePas => isSkipped || isFailedByLimit;
 
+  /// Limit durumunu döner:
+  /// - 'FAIL'  : Limit başarısız (kırmızı)
+  /// - 'EXACT' : Tam limitte (sarı/amber)
+  /// - 'PASS'  : Limitin ötesinde başarılı (yeşil)
+  /// - null    : Bu kayıtta limit uygulanmamış (veya Pas geçilmiş)
+  String? getLimitStatus(Project project) {
+    if (isSkipped) return null;
+    if (isFailedByLimit) return 'FAIL';
+    if (appliedLimit == null) return null;
+    final metric = project.effectiveLimitMetric;
+    double val;
+    if (metric == 'PERCENTAGE') {
+      val = performancePercent ?? score;
+    } else if (metric == 'DURATION') {
+      val = durationHours;
+    } else {
+      val = score;
+    }
+    if ((val - appliedLimit!).abs() < 0.001) {
+      return 'EXACT';
+    }
+    return 'PASS';
+  }
+
   /// Bu değerlendirmeye ait geçerli kontrol adımlarını döner.
   /// Eğer değerlendirme kaydedilirken checkStepsSnapshot alınmışsa onu döner.
   /// Aksi halde (legacy kayıtlar için) mevcut adımları ve geçmişte işaretlenmiş adımları birleştirir.

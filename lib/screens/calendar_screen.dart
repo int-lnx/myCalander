@@ -5582,6 +5582,106 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     details.date.year == now.year &&
                                     details.date.month == now.month &&
                                     details.date.day == now.day;
+                                final DateTime activeMonthRef =
+                                    details.visibleDates.isNotEmpty
+                                        ? details.visibleDates[details
+                                                .visibleDates
+                                                .length ~/
+                                            2]
+                                        : (appState
+                                                  .calendarController
+                                                  .displayDate ??
+                                              appState.displayDate);
+                                final bool isCurrentMonth =
+                                    details.date.month ==
+                                        activeMonthRef.month &&
+                                    details.date.year == activeMonthRef.year;
+                                final bool isFirstOfMonth =
+                                    details.date.day == 1;
+                                final bool isDarkMonth = appState.isDarkMode;
+                                const shortMonthsTr = [
+                                  'Oca',
+                                  'Şub',
+                                  'Mar',
+                                  'Nis',
+                                  'May',
+                                  'Haz',
+                                  'Tem',
+                                  'Ağu',
+                                  'Eyl',
+                                  'Eki',
+                                  'Kas',
+                                  'Ara',
+                                ];
+                                final Color? cellBaseColor = isToday
+                                    ? Theme.of(buildContext).primaryColor
+                                          .withValues(alpha: 0.12)
+                                    : (isCurrentMonth
+                                          ? (isDarkMonth
+                                                ? null
+                                                : Colors.white)
+                                          : (isDarkMonth
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.045,
+                                                  )
+                                                : Colors.grey.shade200
+                                                      .withValues(alpha: 0.65)));
+
+                                Widget buildMonthDayHeader() {
+                                  if (isFirstOfMonth) {
+                                    final monthLabel =
+                                        shortMonthsTr[details.date.month - 1];
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isToday
+                                            ? Theme.of(buildContext).primaryColor
+                                            : (isCurrentMonth
+                                                  ? Colors.blue.shade600
+                                                  : (isDarkMonth
+                                                        ? Colors.indigo.shade700
+                                                              .withValues(
+                                                                alpha: 0.55,
+                                                              )
+                                                        : Colors.indigo
+                                                              .withValues(
+                                                                alpha: 0.16,
+                                                              ))),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '1 $monthLabel',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: (isToday || isCurrentMonth)
+                                              ? Colors.white
+                                              : (isDarkMonth
+                                                    ? Colors.indigo.shade200
+                                                    : Colors.indigo.shade800),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return Text(
+                                    details.date.day.toString(),
+                                    style: TextStyle(
+                                      fontWeight: isToday
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      color: isToday
+                                          ? Theme.of(buildContext).primaryColor
+                                          : (isCurrentMonth
+                                                ? null
+                                                : (isDarkMonth
+                                                      ? Colors.white38
+                                                      : Colors.grey.shade500)),
+                                    ),
+                                  );
+                                }
 
                                 final noteIndex = appState.dayNotes.indexWhere((
                                   n,
@@ -5663,12 +5763,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 if (totalItems == 0) {
                                   return Container(
                                     decoration: BoxDecoration(
-                                      color: isToday
-                                          ? Theme.of(buildContext).primaryColor
-                                                .withValues(alpha: 0.1)
-                                          : null,
+                                      color: cellBaseColor,
                                       border: Border.all(
-                                        color: Colors.grey.shade300,
+                                        color: isDarkMonth
+                                            ? Colors.white12
+                                            : Colors.grey.shade300,
                                         width: 0.5,
                                       ),
                                     ),
@@ -5677,25 +5776,13 @@ class _CalendarScreenState extends State<CalendarScreen>
                                         Positioned(
                                           top: 4,
                                           left: 4,
-                                          child: Text(
-                                            details.date.day.toString(),
-                                            style: TextStyle(
-                                              fontWeight: isToday
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
-                                              color: isToday
-                                                  ? Theme.of(
-                                                      buildContext,
-                                                    ).primaryColor
-                                                  : null,
-                                            ),
-                                          ),
+                                          child: buildMonthDayHeader(),
                                         ),
                                         if (noteInfoWidget != null)
                                           Positioned(
                                             top: 4,
                                             right: 4,
-                                            left: 28,
+                                            left: isFirstOfMonth ? 48 : 28,
                                             child: Align(
                                               alignment: Alignment.centerRight,
                                               child: noteInfoWidget,
@@ -5816,17 +5903,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                                             ? Theme.of(buildContext)
                                                   .primaryColor
                                                   .withValues(alpha: 0.22)
-                                            : (isToday
-                                                  ? Theme.of(buildContext)
-                                                        .primaryColor
-                                                        .withValues(alpha: 0.1)
-                                                  : null),
+                                            : cellBaseColor,
                                         border: Border.all(
                                           color: isDropTarget
                                               ? Theme.of(
                                                   buildContext,
                                                 ).primaryColor
-                                              : Colors.grey.shade300,
+                                              : (isDarkMonth
+                                                    ? Colors.white12
+                                                    : Colors.grey.shade300),
                                           width: isDropTarget ? 1.5 : 0.5,
                                         ),
                                       ),
@@ -5980,23 +6065,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                       children: [
                                                         Builder(
                                                           builder: (context) {
-                                                            final dayText = Text(
-                                                              details.date.day
-                                                                  .toString(),
-                                                              style: TextStyle(
-                                                                fontWeight:
-                                                                    isToday
-                                                                    ? FontWeight
-                                                                          .bold
-                                                                    : FontWeight
-                                                                          .normal,
-                                                                color: isToday
-                                                                    ? Theme.of(
-                                                                        context,
-                                                                      ).primaryColor
-                                                                    : null,
-                                                              ),
-                                                            );
+                                                            final dayText =
+                                                                buildMonthDayHeader();
 
                                                             final List<Color>
                                                             importantColors =
@@ -7416,6 +7486,117 @@ class _CalendarScreenState extends State<CalendarScreen>
     }
   }
 
+  String _formatDraftNotifOffset(int minutes) {
+    if (minutes <= 0) return 'Zamanında';
+    if (minutes % 10080 == 0) return '${minutes ~/ 10080} hafta önce';
+    if (minutes % 1440 == 0) return '${minutes ~/ 1440} gün önce';
+    if (minutes % 60 == 0) return '${minutes ~/ 60} saat önce';
+    return '$minutes dk önce';
+  }
+
+  Future<void> _showDraftCustomNotificationDialog() async {
+    final valueCtrl = TextEditingController(text: '3');
+    String unit = 'hours'; // 'minutes', 'hours', 'days', 'weeks'
+
+    final int? customMinutes = await showDialog<int>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text(
+                'Özel Hatırlatıcı Ekle',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 82,
+                        child: TextField(
+                          controller: valueCtrl,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Süre',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: unit,
+                          isDense: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Birim',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'minutes',
+                              child: Text('Dakika önce'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'hours',
+                              child: Text('Saat önce'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'days',
+                              child: Text('Gün önce'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'weeks',
+                              child: Text('Hafta önce'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setDialogState(() => unit = v);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx),
+                  child: const Text('Vazgeç'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final parsed = int.tryParse(valueCtrl.text.trim());
+                    if (parsed == null || parsed <= 0) return;
+                    final int mult = unit == 'weeks'
+                        ? 10080
+                        : (unit == 'days' ? 1440 : (unit == 'hours' ? 60 : 1));
+                    Navigator.pop(dialogCtx, parsed * mult);
+                  },
+                  child: const Text('Ekle'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (customMinutes != null && mounted) {
+      setState(() {
+        if (!_draftNotificationOffsets.contains(customMinutes)) {
+          _draftNotificationOffsets.add(customMinutes);
+        }
+      });
+    }
+  }
+
   void _saveInteractiveDraft(AppState appState) {
     final String title = _draftTitleCtrl.text.trim();
     if (title.isEmpty) {
@@ -8041,14 +8222,19 @@ class _CalendarScreenState extends State<CalendarScreen>
                 selectedRuleId: _lastAppliedDraftKeywordRuleId,
                 onSelectRule: (rule) {
                   setState(() {
+                    final existing = _draftTitleCtrl.text;
+                    final int colonIdx = existing.indexOf(':');
+                    final String nextText = colonIdx > 0
+                        ? '${rule.keyword}${existing.substring(colonIdx)}'
+                        : rule.keyword;
                     _draftTitleCtrl.value = TextEditingValue(
-                      text: rule.keyword,
+                      text: nextText,
                       selection: TextSelection.collapsed(
-                        offset: rule.keyword.length,
+                        offset: nextText.length,
                       ),
                     );
                     _lastAppliedDraftKeywordRuleId = null;
-                    _applyKeywordRuleToDraft(appState, rule.keyword);
+                    _applyKeywordRuleToDraft(appState, nextText);
                   });
                 },
               ),
@@ -8736,37 +8922,93 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          for (final entry in const [
+                      Builder(
+                        builder: (context) {
+                          const presetNotifs = [
                             MapEntry<int, String>(0, 'Zamanında'),
                             MapEntry<int, String>(10, '10 dk önce'),
                             MapEntry<int, String>(30, '30 dk önce'),
                             MapEntry<int, String>(60, '1 saat önce'),
+                            MapEntry<int, String>(120, '2 saat önce'),
                             MapEntry<int, String>(1440, '1 gün önce'),
-                          ])
-                            FilterChip(
-                              label: Text(
-                                entry.value,
-                                style: const TextStyle(fontSize: 11),
+                            MapEntry<int, String>(2880, '2 gün önce'),
+                            MapEntry<int, String>(10080, '1 hafta önce'),
+                          ];
+                          final presetKeys = presetNotifs
+                              .map((e) => e.key)
+                              .toSet();
+                          final customOffsets = _draftNotificationOffsets
+                              .where((m) => !presetKeys.contains(m))
+                              .toList()
+                            ..sort();
+
+                          return Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final entry in presetNotifs)
+                                FilterChip(
+                                  label: Text(
+                                    entry.value,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  selected: _draftNotificationOffsets.contains(
+                                    entry.key,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  onSelected: (sel) {
+                                    setState(() {
+                                      if (sel) {
+                                        if (!_draftNotificationOffsets.contains(
+                                          entry.key,
+                                        )) {
+                                          _draftNotificationOffsets.add(
+                                            entry.key,
+                                          );
+                                        }
+                                      } else {
+                                        _draftNotificationOffsets.remove(
+                                          entry.key,
+                                        );
+                                      }
+                                    });
+                                  },
+                                ),
+                              for (final customMin in customOffsets)
+                                InputChip(
+                                  label: Text(
+                                    _formatDraftNotifOffset(customMin),
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  selected: true,
+                                  visualDensity: VisualDensity.compact,
+                                  onDeleted: () {
+                                    setState(() {
+                                      _draftNotificationOffsets.remove(
+                                        customMin,
+                                      );
+                                    });
+                                  },
+                                ),
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.add_alarm,
+                                  size: 14,
+                                  color: Colors.blue,
+                                ),
+                                label: const Text(
+                                  'Özel...',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: _showDraftCustomNotificationDialog,
                               ),
-                              selected: _draftNotificationOffsets.contains(
-                                entry.key,
-                              ),
-                              visualDensity: VisualDensity.compact,
-                              onSelected: (sel) {
-                                setState(() {
-                                  if (sel) {
-                                    _draftNotificationOffsets.add(entry.key);
-                                  } else {
-                                    _draftNotificationOffsets.remove(entry.key);
-                                  }
-                                });
-                              },
-                            ),
-                        ],
+                            ],
+                          );
+                        },
                       ),
 
                       const SizedBox(height: 10),

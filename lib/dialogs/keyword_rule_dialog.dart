@@ -480,7 +480,12 @@ class SmartKeywordSuggestionBar extends StatelessWidget {
   static List<WeeklyKeywordRule> filterRules(AppState appState, String query) {
     final all = appState.weeklyKeywordRules;
     if (all.isEmpty) return const [];
-    final q = query.trim().toLowerCase();
+    String q = query.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    final int colonIdx = q.indexOf(':');
+    if (colonIdx > 0) {
+      q = q.substring(0, colonIdx).trim();
+    }
     if (q.isEmpty) return all;
 
     final List<WeeklyKeywordRule> startsWith = [];

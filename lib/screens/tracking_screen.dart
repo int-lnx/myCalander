@@ -375,32 +375,44 @@ class _TrackingScreenState extends State<TrackingScreen> {
                                   }
 
                                   String displayVal = '';
-                                  final bool isFailedLimit = !ev.isSkipped && ev.isFailedByLimit;
-                                  final bool isPassedLimit = !ev.isSkipped && !ev.isFailedByLimit && ev.appliedLimit != null;
+                                  final limitStatus = ev.getLimitStatus(p);
+                                  final bool isFailedLimit = limitStatus == 'FAIL';
+                                  final bool isExactLimit = limitStatus == 'EXACT';
+                                  final bool isPassedLimit = limitStatus == 'PASS';
+                                  final bool isReverseFail =
+                                      isFailedLimit &&
+                                      (ev.appliedReverseLimit ?? p.isReverseLimit);
                                   if (ev.isSkipped) {
                                     final count = appState.getPasCount(p.id, ev.sessionDate);
                                     displayVal = 'Pas $count';
                                   } else if (isFailedLimit) {
-                                    final count = appState.getPasCount(p.id, ev.sessionDate);
                                     final baseVal = _getDisplayValueForProject(p, ev, _matrixDisplayIndex);
-                                    displayVal = '$baseVal (P$count)';
+                                    if (isReverseFail) {
+                                      displayVal = '$baseVal (Aşım)';
+                                    } else {
+                                      final count = appState.getPasCount(p.id, ev.sessionDate);
+                                      displayVal = '$baseVal (P$count)';
+                                    }
                                   } else {
                                     displayVal = _getDisplayValueForProject(p, ev, _matrixDisplayIndex);
                                   }
 
                                   final bool hasZeroPerf =
                                       !isPassedLimit &&
+                                      !isExactLimit &&
                                       ev.performancePercent != null &&
                                       ev.performancePercent == 0;
                                   final cellBgColor = (ev.isSkipped || isFailedLimit)
                                       ? (isDark ? Colors.red.shade900.withValues(alpha: 0.3) : Colors.red.shade50)
-                                      : (isPassedLimit
-                                          ? (isDark ? Colors.green.shade900.withValues(alpha: 0.3) : Colors.green.shade50)
-                                          : (hasZeroPerf
-                                              ? (isDark ? Colors.red.shade900.withValues(alpha: 0.2) : Colors.red.shade50)
-                                              : ((ev.performancePercent != null ? ev.performancePercent! : ev.score) >= 90
-                                                  ? (isDark ? Colors.green.shade900.withValues(alpha: 0.3) : Colors.green.shade50)
-                                                  : (isDark ? Colors.orange.shade900.withValues(alpha: 0.3) : Colors.orange.shade50))));
+                                      : (isExactLimit
+                                          ? (isDark ? Colors.amber.shade900.withValues(alpha: 0.35) : Colors.amber.shade50)
+                                          : (isPassedLimit
+                                              ? (isDark ? Colors.green.shade900.withValues(alpha: 0.3) : Colors.green.shade50)
+                                              : (hasZeroPerf
+                                                  ? (isDark ? Colors.red.shade900.withValues(alpha: 0.2) : Colors.red.shade50)
+                                                  : ((ev.performancePercent != null ? ev.performancePercent! : ev.score) >= 90
+                                                      ? (isDark ? Colors.green.shade900.withValues(alpha: 0.3) : Colors.green.shade50)
+                                                      : (isDark ? Colors.orange.shade900.withValues(alpha: 0.3) : Colors.orange.shade50)))));
 
                                   final cellWidget = Container(
                                     color: cellBgColor,
@@ -413,13 +425,15 @@ class _TrackingScreenState extends State<TrackingScreen> {
                                         fontWeight: FontWeight.bold,
                                         color: (ev.isSkipped || isFailedLimit)
                                             ? Colors.red.shade700
-                                            : (isPassedLimit
-                                                ? Colors.green.shade700
-                                                : (hasZeroPerf
-                                                    ? Colors.red.shade700
-                                                    : ((ev.performancePercent != null ? ev.performancePercent! : ev.score) >= 90
-                                                        ? Colors.green.shade700
-                                                        : Colors.orange.shade700))),
+                                            : (isExactLimit
+                                                ? Colors.amber.shade900
+                                                : (isPassedLimit
+                                                    ? Colors.green.shade700
+                                                    : (hasZeroPerf
+                                                        ? Colors.red.shade700
+                                                        : ((ev.performancePercent != null ? ev.performancePercent! : ev.score) >= 90
+                                                            ? Colors.green.shade700
+                                                            : Colors.orange.shade700)))),
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
