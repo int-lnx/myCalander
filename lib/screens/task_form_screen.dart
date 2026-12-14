@@ -1233,10 +1233,15 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                             padding: EdgeInsets.zero,
                             onSelectRule: (WeeklyKeywordRule rule) {
                               setState(() {
+                                final existing = _titleController.text;
+                                final int colonIdx = existing.indexOf(':');
+                                final String nextText = colonIdx > 0
+                                    ? '${rule.keyword}${existing.substring(colonIdx)}'
+                                    : '${rule.keyword}: ';
                                 _titleController.value = TextEditingValue(
-                                  text: rule.keyword,
+                                  text: nextText,
                                   selection: TextSelection.collapsed(
-                                    offset: rule.keyword.length,
+                                    offset: nextText.length,
                                   ),
                                 );
                                 _lastAppliedKeywordRuleId = rule.id;

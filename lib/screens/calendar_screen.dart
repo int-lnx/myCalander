@@ -5654,8 +5654,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       ),
                                       child: Text(
                                         '1 $monthLabel',
+                                        maxLines: 1,
+                                        softWrap: false,
                                         style: TextStyle(
-                                          fontSize: 10.5,
+                                          fontSize: 10,
                                           fontWeight: FontWeight.bold,
                                           color: (isToday || isCurrentMonth)
                                               ? Colors.white
@@ -6095,7 +6097,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                             }
 
                                                             if (importantColors
-                                                                .isNotEmpty) {
+                                                                .isNotEmpty &&
+                                                                !isFirstOfMonth) {
                                                               final displayColors =
                                                                   importantColors
                                                                       .take(3)
@@ -6148,6 +6151,23 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                                 child: Center(
                                                                   child:
                                                                       currentWidget,
+                                                                ),
+                                                              );
+                                                            } else if (isFirstOfMonth) {
+                                                              return ConstrainedBox(
+                                                                constraints:
+                                                                    const BoxConstraints(
+                                                                      minWidth:
+                                                                          26,
+                                                                      minHeight:
+                                                                          22,
+                                                                    ),
+                                                                child: Align(
+                                                                  alignment:
+                                                                      Alignment
+                                                                          .centerLeft,
+                                                                  child:
+                                                                      dayText,
                                                                 ),
                                                               );
                                                             } else {
@@ -6216,13 +6236,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                       ),
                                                     ),
                                                   Expanded(
-                                                    child: Container(
-                                                      alignment:
-                                                          Alignment.bottomLeft,
-                                                      child: SingleChildScrollView(
-                                                        physics:
-                                                            const NeverScrollableScrollPhysics(),
-                                                        reverse: true,
+                                                    child: ClipRect(
+                                                      child: Align(
+                                                        alignment: Alignment
+                                                            .bottomLeft,
                                                         child: Column(
                                                           mainAxisSize:
                                                               MainAxisSize.min,
@@ -8226,7 +8243,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     final int colonIdx = existing.indexOf(':');
                     final String nextText = colonIdx > 0
                         ? '${rule.keyword}${existing.substring(colonIdx)}'
-                        : rule.keyword;
+                        : '${rule.keyword}: ';
                     _draftTitleCtrl.value = TextEditingValue(
                       text: nextText,
                       selection: TextSelection.collapsed(

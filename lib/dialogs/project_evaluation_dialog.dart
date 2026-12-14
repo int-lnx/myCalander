@@ -366,12 +366,38 @@ void showProjectEvaluationDialog({
               ),
               ElevatedButton(
                 onPressed: () {
+                  final bool numEmpty =
+                      !project.trackNumeric || numericCtrl.text.trim().isEmpty;
+                  final bool pctEmpty =
+                      !project.trackPercentage || percentCtrl.text.trim().isEmpty;
+                  final bool durEmpty =
+                      !project.trackDuration ||
+                      (hoursCtrl.text.trim().isEmpty &&
+                          minutesCtrl.text.trim().isEmpty);
+                  final bool noteEmpty =
+                      !project.trackNote || noteCtrl.text.trim().isEmpty;
+
+                  // Tüm alanlar boş bırakıldıysa ve Pas seçili değilse mevcut kaydı temizle
+                  if (!isSkipped &&
+                      numEmpty &&
+                      pctEmpty &&
+                      durEmpty &&
+                      noteEmpty &&
+                      checkedSteps.isEmpty) {
+                    if (existingEval.id.isNotEmpty) {
+                      appState.deleteEvaluation(project.id, normalizedDate);
+                    }
+                    Navigator.pop(context);
+                    if (onSaved != null) onSaved();
+                    return;
+                  }
+
                   double score = 0.0;
                   double? pctVal;
 
                   if (!isSkipped) {
                     if (project.trackNumeric) {
-                      score = double.tryParse(numericCtrl.text.trim()) ?? 0.0;
+                      score = double.tryParse(numericCtrl.text.trim().replaceAll(',', '.')) ?? 0.0;
                     }
                     if (project.trackPercentage) {
                       final rawPct = percentCtrl.text.trim();

@@ -47,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.38';
+  static const String appVersion = '3.39';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -4863,52 +4863,43 @@ class AppState extends ChangeNotifier {
         .firstOrNull;
   }
 
-  /// Yeni kayıt oluşturulurken başlık içinde eşleşen akıllı kelime kuralını bulur.
-  /// 1. Birebir eşleşme (örn: "Reading")
-  /// 2. İki nokta (:) önekiyle eşleşme (örn: "Reading: George Orwell" -> "Reading")
+  /// Yeni kayıt oluşturulurken başlık içinde ":" önekiyle eşleşen akıllı kelime kuralını bulur.
+  /// Yalnızca iki nokta üst üste (:) kullanıldığında ":" öncesindeki kısım eşleştirilir
+  /// (örn: "Reading: George Orwell" -> "Reading"). ":" yoksa akıllı kelime tetiklenmez.
   WeeklyKeywordRule? matchWeeklyKeywordRule(String title) {
     final lower = title.trim().toLowerCase();
     if (lower.isEmpty || _weeklyKeywordRules.isEmpty) return null;
 
-    // 1. Birebir eşleşme
+    final int colonIdx = lower.indexOf(':');
+    if (colonIdx <= 0) return null;
+
+    final beforeColon = lower.substring(0, colonIdx).trim();
+    if (beforeColon.isEmpty) return null;
+
+    // 1. ":" öncesi birebir eşleşme
     for (final rule in _weeklyKeywordRules) {
       final kw = rule.keyword.trim().toLowerCase();
-      if (kw.isNotEmpty && lower == kw) {
+      if (kw.isNotEmpty && beforeColon == kw) {
         return rule;
       }
     }
 
-    // 2. İki nokta üst üste (:) kullanıldıysa ":" öncesindeki kısım akıllı kelime olarak eşleştirilir
-    final int colonIdx = lower.indexOf(':');
-    if (colonIdx > 0) {
-      final beforeColon = lower.substring(0, colonIdx).trim();
-      if (beforeColon.isNotEmpty) {
-        // Önce ":" öncesi birebir eşleşme
-        for (final rule in _weeklyKeywordRules) {
-          final kw = rule.keyword.trim().toLowerCase();
-          if (kw.isNotEmpty && beforeColon == kw) {
-            return rule;
-          }
-        }
-        // ":" öncesinde birden fazla kelime varsa uzun anahtar kelimeden kısaya doğru eşleştir
-        final sorted = List<WeeklyKeywordRule>.from(_weeklyKeywordRules)
-          ..sort(
-            (a, b) =>
-                b.keyword.trim().length.compareTo(a.keyword.trim().length),
-          );
-        final tokens = beforeColon
-            .split(RegExp(r'[\s,.;\-_/()]+'))
-            .where((s) => s.isNotEmpty)
-            .toList();
-        for (final rule in sorted) {
-          final kw = rule.keyword.trim().toLowerCase();
-          if (kw.isEmpty) continue;
-          if (kw.length <= 2) {
-            if (tokens.contains(kw)) return rule;
-          } else {
-            if (beforeColon.contains(kw)) return rule;
-          }
-        }
+    // 2. ":" öncesinde birden fazla kelime varsa uzun anahtar kelimeden kısaya doğru eşleştir
+    final sorted = List<WeeklyKeywordRule>.from(_weeklyKeywordRules)
+      ..sort(
+        (a, b) => b.keyword.trim().length.compareTo(a.keyword.trim().length),
+      );
+    final tokens = beforeColon
+        .split(RegExp(r'[\s,.;\-_/()]+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
+    for (final rule in sorted) {
+      final kw = rule.keyword.trim().toLowerCase();
+      if (kw.isEmpty) continue;
+      if (kw.length <= 2) {
+        if (tokens.contains(kw)) return rule;
+      } else {
+        if (beforeColon.contains(kw)) return rule;
       }
     }
     return null;

@@ -1579,7 +1579,6 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
       return h > 0 ? '$h' : '';
     }
     if (primaryType == 'NUMERIC') {
-      if (eval.score <= 0) return '';
       return eval.score % 1 == 0
           ? eval.score.toStringAsFixed(0)
           : eval.score.toStringAsFixed(1);
@@ -1630,7 +1629,26 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
         parsed = explicitPercent.clamp(0.0, 100.0);
       } else {
         final raw = (_quickPrimaryCtrls[project.id]?.text ?? '').trim();
-        if (raw.isEmpty) return;
+        if (raw.isEmpty) {
+          if (existingEval != null && !existingEval.isSkipped) {
+            final bool hasOtherData =
+                (existingEval.note != null &&
+                    existingEval.note!.trim().isNotEmpty) ||
+                existingEval.durationHours > 0 ||
+                existingEval.checkedSteps.isNotEmpty;
+            if (!hasOtherData) {
+              widget.appState.deleteEvaluation(project.id, _normalizedDate);
+              _syncQuickControllersForProject(project, null);
+              setState(() {});
+            } else {
+              final updated = existingEval.copyWith(clearPerformancePercent: true);
+              widget.appState.addOrUpdateEvaluation(updated);
+              _syncQuickControllersForProject(project, updated);
+              setState(() {});
+            }
+          }
+          return;
+        }
         final val = double.tryParse(raw.replaceAll(',', '.'));
         if (val == null) return;
         parsed = val.clamp(0.0, 100.0);
@@ -1642,7 +1660,21 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     } else if (primaryType == 'DURATION') {
       final rawH = (_quickPrimaryCtrls[project.id]?.text ?? '').trim();
       final rawM = (_quickMinuteCtrls[project.id]?.text ?? '').trim();
-      if (rawH.isEmpty && rawM.isEmpty) return;
+      if (rawH.isEmpty && rawM.isEmpty) {
+        if (existingEval != null && !existingEval.isSkipped) {
+          final bool hasOtherData =
+              (existingEval.note != null &&
+                  existingEval.note!.trim().isNotEmpty) ||
+              existingEval.performancePercent != null ||
+              existingEval.checkedSteps.isNotEmpty;
+          if (!hasOtherData) {
+            widget.appState.deleteEvaluation(project.id, _normalizedDate);
+            _syncQuickControllersForProject(project, null);
+            setState(() {});
+          }
+        }
+        return;
+      }
       final int hrs = int.tryParse(rawH) ?? 0;
       final int mins = int.tryParse(rawM) ?? 0;
       final double dur = hrs + (mins / 60.0);
@@ -1650,7 +1682,22 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
       durationHours = dur;
     } else if (primaryType == 'NUMERIC') {
       final raw = (_quickPrimaryCtrls[project.id]?.text ?? '').trim();
-      if (raw.isEmpty) return;
+      if (raw.isEmpty) {
+        if (existingEval != null && !existingEval.isSkipped) {
+          final bool hasOtherData =
+              (existingEval.note != null &&
+                  existingEval.note!.trim().isNotEmpty) ||
+              existingEval.durationHours > 0 ||
+              existingEval.performancePercent != null ||
+              existingEval.checkedSteps.isNotEmpty;
+          if (!hasOtherData) {
+            widget.appState.deleteEvaluation(project.id, _normalizedDate);
+            _syncQuickControllersForProject(project, null);
+            setState(() {});
+          }
+        }
+        return;
+      }
       final val = double.tryParse(raw.replaceAll(',', '.'));
       if (val == null) return;
       score = val;
@@ -2244,7 +2291,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
             final hasEval = eval != null &&
                 (eval.isSkipped ||
                     eval.performancePercent != null ||
-                    (project.trackNumeric && eval.score > 0) ||
+                    project.trackNumeric ||
                     (!project.trackPercentage && !project.trackNumeric && eval.score > 0) ||
                     eval.durationHours > 0 ||
                     (eval.note != null && eval.note!.trim().isNotEmpty) ||
