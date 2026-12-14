@@ -47,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.36';
+  static const String appVersion = '3.37';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -1291,62 +1291,21 @@ class AppState extends ChangeNotifier {
   }
 
   void _cleanDuplicateTasks() {
-    final Map<String, TaskItem> uniqueActiveTasks = {};
-    final Map<String, TaskItem> uniqueCompletedTasks = {};
-    final List<TaskItem> duplicatesToRemove = [];
+    final Set<String> seenIds = {};
+    final List<TaskItem> deduped = [];
+    bool removedAny = false;
 
     for (var t in _tasks) {
-      if (t.isCompleted) {
-        if (t.from != null) {
-          final dateKey = "${t.from!.year}-${t.from!.month}-${t.from!.day}";
-          final uniqueKey =
-              "${t.title.trim()}_${t.details.trim()}_${t.tag}_$dateKey";
-          if (uniqueCompletedTasks.containsKey(uniqueKey)) {
-            duplicatesToRemove.add(t);
-          } else {
-            uniqueCompletedTasks[uniqueKey] = t;
-          }
-        }
+      if (seenIds.contains(t.id)) {
+        removedAny = true;
       } else {
-        final hasRecurrence =
-            t.recurrenceRule != null && t.recurrenceRule!.isNotEmpty;
-        final fromKey = (t.from != null && !hasRecurrence)
-            ? "${t.from!.year}-${t.from!.month}-${t.from!.day}"
-            : "no_date";
-        final ruleKey = t.recurrenceRule ?? "no_rule";
-        final uniqueKey =
-            "${t.title.trim()}_${t.details.trim()}_${t.tag}_${fromKey}_$ruleKey";
-        if (uniqueActiveTasks.containsKey(uniqueKey)) {
-          duplicatesToRemove.add(t);
-        } else {
-          uniqueActiveTasks[uniqueKey] = t;
-        }
+        seenIds.add(t.id);
+        deduped.add(t);
       }
     }
 
-    // Force cleanup the specifically bugged task if it exists
-    final buggedTasks = _tasks
-        .where(
-          (t) =>
-              t.id == '9b30376b-41ba-4cb7-900b-6bf8086b829d' ||
-              t.title.trim() ==
-                  'Change the bed sheets and let the bed air out.',
-        )
-        .toList();
-    if (buggedTasks.isNotEmpty) {
-      for (var t in buggedTasks) {
-        _tasks.removeWhere((item) => item.id == t.id);
-        _firestoreDeleteTask(t.id);
-      }
-      _saveTasks();
-    }
-
-    if (duplicatesToRemove.isNotEmpty) {
-      debugPrint('Cleaning up ${duplicatesToRemove.length} duplicate tasks...');
-      for (var t in duplicatesToRemove) {
-        _tasks.removeWhere((item) => item.id == t.id);
-        _firestoreDeleteTask(t.id);
-      }
+    if (removedAny) {
+      _tasks = deduped;
       _saveTasks();
     }
   }
@@ -1460,33 +1419,24 @@ class AppState extends ChangeNotifier {
   }
 
   void _cleanDuplicateEvents() {
-    final Map<String, Event> uniqueEvents = {};
-    final List<Event> duplicatesToRemove = [];
+    // Yalnızca birebir aynı ID'ye sahip bellek içi kopyaları temizle.
+    // Aynı gün / aynı saat / aynı başlık + etiketle kasıtlı oluşturulan
+    // farklı ID'li etkinlikler asla silinmez.
+    final Set<String> seenIds = {};
+    final List<Event> deduped = [];
+    bool removedAny = false;
 
     for (var e in _events) {
-      final hasRecurrence =
-          e.recurrenceRule != null && e.recurrenceRule!.isNotEmpty;
-      final fromKey = !hasRecurrence
-          ? "${e.from.year}-${e.from.month}-${e.from.day}"
-          : "no_date";
-      final ruleKey = e.recurrenceRule ?? "no_rule";
-      final uniqueKey =
-          "${e.title.trim()}_${e.description.trim()}_${e.tag}_${fromKey}_$ruleKey";
-      if (uniqueEvents.containsKey(uniqueKey)) {
-        duplicatesToRemove.add(e);
+      if (seenIds.contains(e.id)) {
+        removedAny = true;
       } else {
-        uniqueEvents[uniqueKey] = e;
+        seenIds.add(e.id);
+        deduped.add(e);
       }
     }
 
-    if (duplicatesToRemove.isNotEmpty) {
-      debugPrint(
-        'Cleaning up ${duplicatesToRemove.length} duplicate events...',
-      );
-      for (var e in duplicatesToRemove) {
-        _events.removeWhere((item) => item.id == e.id);
-        _firestoreDeleteEvent(e.id);
-      }
+    if (removedAny) {
+      _events = deduped;
       _saveEvents();
     }
   }
