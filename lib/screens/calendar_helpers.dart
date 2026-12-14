@@ -1,4 +1,4 @@
-﻿part of 'calendar_screen.dart';
+part of 'calendar_screen.dart';
 
 class EventDataSource extends CalendarDataSource {
   AppState? appState;
@@ -131,26 +131,26 @@ class EventDataSource extends CalendarDataSource {
           (p) => p.id == item.projectId,
         );
         if (item.isSkipped) {
-          return 'ğŸ“Š ${project.title}: Pas ${appState!.getPasCount(project.id, item.sessionDate)}';
+          return '📊 ${project.title}: Pas ${appState!.getPasCount(project.id, item.sessionDate)}';
         }
         String baseTitle;
         if (project.evaluationType == 'PERCENTAGE') {
           if (item.performancePercent != null) {
-            baseTitle = 'ğŸ“Š ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
+            baseTitle = '📊 ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
           } else if (item.score > 0) {
-            baseTitle = 'ğŸ“Š ${project.title}: %${item.score.toStringAsFixed(0)}';
+            baseTitle = '📊 ${project.title}: %${item.score.toStringAsFixed(0)}';
           } else {
-            baseTitle = 'ğŸ“Š ${project.title}';
+            baseTitle = '📊 ${project.title}';
           }
         } else {
-          baseTitle = 'ğŸ“Š ${project.title}: ${item.score.toStringAsFixed(0)} Puan';
+          baseTitle = '📊 ${project.title}: ${item.score.toStringAsFixed(0)} Puan';
         }
         if (item.isFailedByLimit) {
           return '$baseTitle (Pas ${appState!.getPasCount(project.id, item.sessionDate)})';
         }
         return baseTitle;
       } catch (_) {
-        return 'ğŸ“Š DeÄŸerlendirme';
+        return '📊 Değerlendirme';
       }
     }
     if (item is DayNote) return item.note;
@@ -625,13 +625,13 @@ class _AllDayGridLinesPainter extends CustomPainter {
           : Colors.grey.shade400.withValues(alpha: 0.22)
       ..strokeWidth = 0.6;
 
-    // Yatay satÄ±r Ã§izgileri (tÃ¼m gÃ¼n gÃ¶rev/etkinlik satÄ±rlarÄ±na hizalÄ± ~22px aralÄ±k)
+    // Yatay satır çizgileri (tüm gün görev/etkinlik satırlarına hizalı ~22px aralık)
     const double rowStep = 22.0;
     for (double y = rowStep; y < size.height - 6.0; y += rowStep) {
       canvas.drawLine(Offset(timeRulerWidth, y), Offset(size.width, y), hPaint);
     }
 
-    // Dikey gÃ¼n sÃ¼tun ayÄ±rÄ±cÄ±larÄ±
+    // Dikey gün sütun ayırıcıları
     final double colWidth = (size.width - timeRulerWidth) / numDays;
     canvas.drawLine(
       Offset(timeRulerWidth, 0),
@@ -645,7 +645,7 @@ class _AllDayGridLinesPainter extends CustomPainter {
       }
     }
 
-    // Alt sÄ±nÄ±r Ã§izgisi (tÃ¼m gÃ¼n alanÄ±nÄ± saat Ä±zgarasÄ±ndan zarifÃ§e ayÄ±rÄ±r)
+    // Alt sınır çizgisi (tüm gün alanını saat ızgarasından zarifçe ayırır)
     final Paint bottomPaint = Paint()
       ..color = isDark
           ? Colors.white.withValues(alpha: 0.14)
