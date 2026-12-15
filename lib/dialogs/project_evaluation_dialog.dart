@@ -41,7 +41,9 @@ void showProjectEvaluationDialog({
     text: existingEval.id.isNotEmpty && !existingEval.isSkipped
         ? (existingEval.performancePercent != null
             ? existingEval.performancePercent!.toStringAsFixed(0)
-            : (existingEval.score > 0 ? existingEval.score.toStringAsFixed(0) : ''))
+            : (!project.trackNumeric && existingEval.score > 0
+                ? existingEval.score.toStringAsFixed(0)
+                : ''))
         : (project.defaultPercentage?.toStringAsFixed(0) ?? ''),
   );
   final numericCtrl = TextEditingController(
@@ -113,11 +115,12 @@ void showProjectEvaluationDialog({
                       ),
                     ),
                   ),
-                  if (project.successLimit != null) ...[
+                  if (project.effectiveSuccessLimit != null) ...[
                     const SizedBox(height: 10),
                     Builder(
                       builder: (context) {
-                        final lim = project.successLimit!;
+                        final lim = project.effectiveSuccessLimit!;
+                        final bool isDefaultLim = project.successLimit == null;
                         final limStr = lim == lim.roundToDouble()
                             ? lim.toStringAsFixed(0)
                             : lim.toString();
@@ -126,8 +129,8 @@ void showProjectEvaluationDialog({
                             ? '%$limStr'
                             : (metric == 'DURATION' ? '$limStr sa' : limStr);
                         final ruleText = project.isReverseLimit
-                            ? 'Tersine Limit: ≤ $unitVal başarılı (üstü Pas gibi sayılır)'
-                            : 'Başarı Limiti: ≥ $unitVal başarılı (altı Pas gibi sayılır)';
+                            ? 'Tersine Limit: ≤ $unitVal başarılı (üstü Limit Aşımı)'
+                            : 'Başarı Limiti: ≥ $unitVal başarılı${isDefaultLim ? " (Varsayılan)" : ""} (altı Pas gibi sayılır)';
                         return Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

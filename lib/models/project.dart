@@ -78,6 +78,14 @@ class Project {
     this.isReverseLimit = false,
   });
 
+  /// Eğer kullanıcı özel bir limit girmişse onu döner.
+  /// Limit girilmemişse ve proje yüzdesel takip ediyorsa varsayılan %50 döner.
+  double? get effectiveSuccessLimit {
+    if (successLimit != null) return successLimit;
+    if (trackPercentage) return 50.0;
+    return null;
+  }
+
   String get effectiveLimitMetric {
     if (limitMetric != null &&
         ((limitMetric == 'PERCENTAGE' && trackPercentage) ||
@@ -97,11 +105,13 @@ class Project {
     required double durationHours,
     double? performancePercent,
   }) {
-    if (isSkipped || successLimit == null) return false;
+    final lim = effectiveSuccessLimit;
+    if (isSkipped || lim == null) return false;
     final metric = effectiveLimitMetric;
     double? value;
     if (metric == 'PERCENTAGE') {
-      value = performancePercent ?? score;
+      // Sayısal takip de açıksa, yüzde girilmediğinde sayısal değeri (score) yüzde sanma
+      value = performancePercent ?? (trackNumeric ? null : (score > 0 ? score : null));
     } else if (metric == 'NUMERIC') {
       value = score;
     } else if (metric == 'DURATION') {
@@ -109,9 +119,9 @@ class Project {
     }
     if (value == null) return false;
     if (isReverseLimit) {
-      return value > successLimit!;
+      return value > lim;
     }
-    return value < successLimit!;
+    return value < lim;
   }
 
   double calculateSingleSuccessPercentage(double score) {

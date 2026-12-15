@@ -47,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.39';
+  static const String appVersion = '3.40';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -2656,31 +2656,40 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    // Kayıt anındaki proje limitine göre başarısızlık (Pas-benzeri) durumunu anlık olarak sabitle.
+    // Kayıt anındaki proje limitine (veya yüzdesel projelerde varsayılan %50'ye) göre
+    // başarısızlık (Pas-benzeri) durumunu anlık olarak sabitle.
     // Limit ileride değişse bile eski kayıtların pas-fail durumu değişmez.
     if (proj != null) {
-      if (finalEval.isSkipped) {
+      final effectiveLim = proj.effectiveSuccessLimit;
+      if (finalEval.isSkipped || effectiveLim == null) {
         finalEval = finalEval.copyWith(
           isFailedByLimit: false,
           clearAppliedLimit: true,
-        );
-      } else if (proj.successLimit != null) {
-        final failed = proj.evaluateIsFailedByLimit(
-          isSkipped: false,
-          score: finalEval.score,
-          durationHours: finalEval.durationHours,
-          performancePercent: finalEval.performancePercent,
-        );
-        finalEval = finalEval.copyWith(
-          isFailedByLimit: failed,
-          appliedLimit: proj.successLimit,
-          appliedReverseLimit: proj.isReverseLimit,
         );
       } else {
-        finalEval = finalEval.copyWith(
-          isFailedByLimit: false,
-          clearAppliedLimit: true,
-        );
+        final metric = proj.effectiveLimitMetric;
+        final bool hasMetricValue = metric == 'PERCENTAGE'
+            ? (finalEval.performancePercent != null ||
+                  (!proj.trackNumeric && finalEval.score > 0))
+            : (metric == 'DURATION' ? finalEval.durationHours > 0 : true);
+        if (!hasMetricValue) {
+          finalEval = finalEval.copyWith(
+            isFailedByLimit: false,
+            clearAppliedLimit: true,
+          );
+        } else {
+          final failed = proj.evaluateIsFailedByLimit(
+            isSkipped: false,
+            score: finalEval.score,
+            durationHours: finalEval.durationHours,
+            performancePercent: finalEval.performancePercent,
+          );
+          finalEval = finalEval.copyWith(
+            isFailedByLimit: failed,
+            appliedLimit: effectiveLim,
+            appliedReverseLimit: proj.isReverseLimit,
+          );
+        }
       }
     }
 

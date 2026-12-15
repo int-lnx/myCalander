@@ -1570,7 +1570,8 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
   ) {
     if (eval == null || eval.isSkipped) return '';
     if (primaryType == 'PERCENTAGE') {
-      final v = eval.performancePercent ?? (eval.score > 0 ? eval.score : null);
+      final v = eval.performancePercent ??
+          (!project.trackNumeric && eval.score > 0 ? eval.score : null);
       return v != null ? v.toStringAsFixed(0) : '';
     }
     if (primaryType == 'DURATION') {
@@ -1810,7 +1811,13 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
     }
   }
 
-  Widget _buildQuickPasButton(Project project, bool isSkipped, bool isDark) {
+  Widget _buildQuickPasButton(
+    Project project,
+    bool isSkipped,
+    bool isDark, {
+    int pasCount = 0,
+  }) {
+    final String label = (isSkipped && pasCount > 0) ? 'Pas $pasCount' : 'Pas';
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: () => _toggleQuickSkip(project),
@@ -1831,7 +1838,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
           ),
         ),
         child: Text(
-          'Pas',
+          label,
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.bold,
@@ -2330,6 +2337,10 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                 eval.note!.trim().isNotEmpty;
 
             // Puan / Değer göstergesi metni ve rengi
+            final int currentPasCount = widget.appState.getPasCount(
+              project.id,
+              _normalizedDate,
+            );
             String? badgeLabel;
             Color badgeBg = Colors.purple.withValues(alpha: 0.10);
             Color badgeFg = Colors.purple.shade700;
@@ -2357,12 +2368,12 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                 badgeLabel = null;
               }
               if (limitStatus == 'FAIL') {
+                final pasCnt = widget.appState.getPasCount(project.id, eval.sessionDate);
                 if (isReverseFail) {
                   badgeLabel = badgeLabel != null && badgeLabel.isNotEmpty
-                      ? '$badgeLabel · Limit Aşımı'
-                      : 'Limit Aşımı';
+                      ? '$badgeLabel · Limit Aşımı${pasCnt > 0 ? " (Pas $pasCnt)" : ""}'
+                      : 'Limit Aşımı${pasCnt > 0 ? " (Pas $pasCnt)" : ""}';
                 } else {
-                  final pasCnt = widget.appState.getPasCount(project.id, eval.sessionDate);
                   badgeLabel = badgeLabel != null && badgeLabel.isNotEmpty
                       ? '$badgeLabel · Pas $pasCnt'
                       : 'Pas $pasCnt';
@@ -2383,6 +2394,16 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                     : Colors.green.withValues(alpha: 0.16);
                 badgeFg = isZeroPct ? Colors.orange.shade800 : Colors.green.shade700;
               }
+            } else if (isSkipped) {
+              badgeLabel = project.checkSteps.isNotEmpty
+                  ? '${project.checkSteps.length} Adım'
+                  : 'Detay';
+              badgeBg = Colors.purple.withValues(alpha: 0.10);
+              badgeFg = Colors.purple.shade700;
+            } else if (currentPasCount > 0) {
+              badgeLabel = 'Pas $currentPasCount';
+              badgeBg = Colors.red.withValues(alpha: 0.12);
+              badgeFg = Colors.red.shade700;
             } else {
               badgeLabel = project.checkSteps.isNotEmpty
                   ? '${project.checkSteps.length} Adım'
@@ -2485,7 +2506,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                           const SizedBox(width: 4),
                         ],
                         // Pas butonu hemen göstergenin sağında
-                        _buildQuickPasButton(project, isSkipped, isDark),
+                        _buildQuickPasButton(project, isSkipped, isDark, pasCount: currentPasCount),
                       ],
                     ),
 
@@ -2603,7 +2624,7 @@ class _DayNoteDialogState extends State<DayNoteDialog> {
                           ),
                           const SizedBox(width: 4),
                         ],
-                        _buildQuickPasButton(project, isSkipped, isDark),
+                        _buildQuickPasButton(project, isSkipped, isDark, pasCount: currentPasCount),
                         const SizedBox(width: 4),
                         InkWell(
                           borderRadius: BorderRadius.circular(6),

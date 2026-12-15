@@ -617,17 +617,16 @@ class _TrackingScreenState extends State<TrackingScreen> {
       }
       if (ev.performancePercent != null) {
         return '%${ev.performancePercent!.toStringAsFixed(0)}';
-      } else if (p.trackPercentage) {
-        if (ev.score > 0) {
-          return '%${ev.score.toStringAsFixed(0)}';
-        }
-        if (ev.durationHours > 0) {
-          return '${ev.durationHours.toStringAsFixed(ev.durationHours % 1 == 0 ? 0 : 1)} sa';
-        }
-        return '-';
-      } else if (p.trackNumeric) {
+      }
+      // Yüzde girilmemişse sayısal değeri asla yüzde olarak gösterme;
+      // projenin 2. aktif girdi türünü (Sayısal veya Süre) göster.
+      if (p.trackPercentage && !p.trackNumeric && ev.score > 0 && ev.durationHours == 0) {
+        return '%${ev.score.toStringAsFixed(0)}';
+      }
+      if (p.trackNumeric) {
         return ev.score.toStringAsFixed(ev.score % 1 == 0 ? 0 : 1);
-      } else if (p.trackDuration) {
+      }
+      if (p.trackDuration && ev.durationHours > 0) {
         return '${ev.durationHours.toStringAsFixed(ev.durationHours % 1 == 0 ? 0 : 1)} sa';
       }
       return '-';

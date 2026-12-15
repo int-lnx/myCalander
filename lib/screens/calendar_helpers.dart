@@ -134,16 +134,16 @@ class EventDataSource extends CalendarDataSource {
           return '📊 ${project.title}: Pas ${appState!.getPasCount(project.id, item.sessionDate)}';
         }
         String baseTitle;
-        if (project.evaluationType == 'PERCENTAGE') {
-          if (item.performancePercent != null) {
-            baseTitle = '📊 ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
-          } else if (item.score > 0) {
-            baseTitle = '📊 ${project.title}: %${item.score.toStringAsFixed(0)}';
-          } else {
-            baseTitle = '📊 ${project.title}';
-          }
-        } else {
+        if (project.trackPercentage && item.performancePercent != null) {
+          baseTitle = '📊 ${project.title}: %${item.performancePercent!.toStringAsFixed(0)}';
+        } else if (project.trackNumeric) {
           baseTitle = '📊 ${project.title}: ${item.score.toStringAsFixed(0)} Puan';
+        } else if (project.trackPercentage && item.score > 0 && item.durationHours == 0) {
+          baseTitle = '📊 ${project.title}: %${item.score.toStringAsFixed(0)}';
+        } else if (project.trackDuration && item.durationHours > 0) {
+          baseTitle = '📊 ${project.title}: ${item.durationHours.toStringAsFixed(1)} sa';
+        } else {
+          baseTitle = '📊 ${project.title}';
         }
         if (item.isFailedByLimit) {
           return '$baseTitle (Pas ${appState!.getPasCount(project.id, item.sessionDate)})';

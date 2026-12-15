@@ -4348,13 +4348,25 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     title = appointment.isSkipped
                                         ? '📊 ${proj.title}: Pas ${appState.getPasCount(proj.id, appointment.sessionDate)}'
                                         : (() {
-                                            final base = proj.evaluationType == 'PERCENTAGE'
-                                                ? (appointment.performancePercent != null
-                                                    ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
-                                                    : (appointment.score > 0
+                                            final base = (proj.trackPercentage &&
+                                                    appointment.performancePercent !=
+                                                        null)
+                                                ? '📊 ${proj.title}: %${appointment.performancePercent!.toStringAsFixed(0)}'
+                                                : (proj.trackNumeric
+                                                    ? '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan'
+                                                    : (proj.trackPercentage &&
+                                                            appointment.score >
+                                                                0 &&
+                                                            appointment
+                                                                    .durationHours ==
+                                                                0
                                                         ? '📊 ${proj.title}: %${appointment.score.toStringAsFixed(0)}'
-                                                        : '📊 ${proj.title}'))
-                                                : '📊 ${proj.title}: ${appointment.score.toStringAsFixed(0)} Puan';
+                                                        : (proj.trackDuration &&
+                                                                appointment
+                                                                        .durationHours >
+                                                                    0
+                                                            ? '📊 ${proj.title}: ${appointment.durationHours.toStringAsFixed(1)} sa'
+                                                            : '📊 ${proj.title}')));
                                             if (appointment.isFailedByLimit) {
                                               return '$base (Pas ${appState.getPasCount(proj.id, appointment.sessionDate)})';
                                             }
