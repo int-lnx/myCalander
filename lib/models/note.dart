@@ -6,6 +6,7 @@ class Note {
   final bool isPinned;
   final List<String> tags; // e.g. ["2", "gelişim"]
   final DateTime createdAt;
+  final DateTime updatedAt;
 
   Note({
     required this.id,
@@ -15,7 +16,9 @@ class Note {
     this.isPinned = false,
     this.tags = const [],
     DateTime? createdAt,
-  }) : createdAt = createdAt ?? DateTime.now();
+    DateTime? updatedAt,
+  }) : createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? createdAt ?? DateTime.now();
 
   Note copyWith({
     String? id,
@@ -25,6 +28,7 @@ class Note {
     bool? isPinned,
     List<String>? tags,
     DateTime? createdAt,
+    DateTime? updatedAt,
   }) {
     return Note(
       id: id ?? this.id,
@@ -34,6 +38,7 @@ class Note {
       isPinned: isPinned ?? this.isPinned,
       tags: tags ?? this.tags,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -46,10 +51,15 @@ class Note {
       'isPinned': isPinned,
       'tags': tags,
       'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt.toIso8601String(),
     };
   }
 
   factory Note.fromJson(Map<String, dynamic> json) {
+    final parsedCreatedAt = DateTime.parse(json['createdAt'] as String);
+    final parsedUpdatedAt = json['updatedAt'] != null
+        ? DateTime.tryParse(json['updatedAt'] as String) ?? parsedCreatedAt
+        : parsedCreatedAt;
     return Note(
       id: json['id'] as String,
       title: json['title'] as String? ?? '',
@@ -57,7 +67,8 @@ class Note {
       colorValue: json['colorValue'] as int? ?? 0xFFFFFFFF,
       isPinned: json['isPinned'] as bool? ?? false,
       tags: (json['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
-      createdAt: DateTime.parse(json['createdAt'] as String),
+      createdAt: parsedCreatedAt,
+      updatedAt: parsedUpdatedAt,
     );
   }
 }

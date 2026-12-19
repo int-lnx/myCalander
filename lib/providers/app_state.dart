@@ -47,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.40';
+  static const String appVersion = '3.41';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -127,8 +127,22 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // Notlar sıralama modu: 'updated_desc' (Varsayılan - Son Değişiklik), 'manual' (Manuel Sıra)
+  // İleride yeni sıralama seçenekleri (örn: 'created_desc', 'title_asc') kolayca eklenebilir.
+  String _notesSortMode = 'updated_desc';
+  String get notesSortMode => _notesSortMode;
+
+  Future<void> setNotesSortMode(String mode) async {
+    if (_notesSortMode == mode) return;
+    _notesSortMode = mode;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('notesSortMode', mode);
+  }
+
   Future<void> addNote(Note note) async {
-    _notes.add(note);
+    final now = DateTime.now();
+    _notes.insert(0, note.copyWith(updatedAt: now));
     notifyListeners();
     await saveNotes();
   }
@@ -136,7 +150,7 @@ class AppState extends ChangeNotifier {
   Future<void> updateNote(Note note) async {
     final idx = _notes.indexWhere((n) => n.id == note.id);
     if (idx != -1) {
-      _notes[idx] = note;
+      _notes[idx] = note.copyWith(updatedAt: DateTime.now());
       notifyListeners();
       await saveNotes();
     }
@@ -1033,6 +1047,7 @@ class AppState extends ChangeNotifier {
     }
 
     final keepNotesJson = prefs.getStringList('keepNotes') ?? [];
+    _notesSortMode = prefs.getString('notesSortMode') ?? 'updated_desc';
     _notes = [];
     for (final n in keepNotesJson) {
       try {

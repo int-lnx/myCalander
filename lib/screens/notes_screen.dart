@@ -354,14 +354,27 @@ class _NotesScreenState extends State<NotesScreen> {
 
     final query = _searchQuery.trim().toLowerCase();
     final filteredNotes = query.isEmpty
-        ? allNotes
+        ? List<Note>.from(allNotes)
         : allNotes.where((n) =>
             n.title.toLowerCase().contains(query) ||
             n.content.toLowerCase().contains(query) ||
             n.tags.any((t) => t.toLowerCase().contains(query))).toList();
 
-    final pinnedNotes = filteredNotes.where((n) => n.isPinned).toList();
-    final otherNotes = filteredNotes.where((n) => !n.isPinned).toList();
+    final String sortMode = appState.notesSortMode;
+    final bool isTimeSorted = sortMode == 'updated_desc';
+
+    List<Note> sortNoteList(List<Note> list) {
+      if (sortMode == 'updated_desc') {
+        final copy = List<Note>.from(list);
+        copy.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        return copy;
+      }
+      // 'manual' veya diğer modlar için mevcut liste sırası korunur
+      return list;
+    }
+
+    final pinnedNotes = sortNoteList(filteredNotes.where((n) => n.isPinned).toList());
+    final otherNotes = sortNoteList(filteredNotes.where((n) => !n.isPinned).toList());
 
     return Scaffold(
       backgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
@@ -498,6 +511,66 @@ class _NotesScreenState extends State<NotesScreen> {
                                             }
                                           });
                                         },
+                                      ),
+                                      PopupMenuButton<String>(
+                                        tooltip: isTimeSorted
+                                            ? 'Sıralama: Son Değişiklik'
+                                            : 'Sıralama: Manuel Sıra',
+                                        initialValue: sortMode,
+                                        icon: Icon(
+                                          isTimeSorted ? Icons.schedule : Icons.drag_indicator,
+                                          color: isTimeSorted ? Colors.blue.shade600 : Colors.grey.shade600,
+                                          size: 21,
+                                        ),
+                                        onSelected: (val) {
+                                          appState.setNotesSortMode(val);
+                                        },
+                                        itemBuilder: (ctx) => [
+                                          PopupMenuItem<String>(
+                                            value: 'updated_desc',
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.schedule,
+                                                  size: 18,
+                                                  color: sortMode == 'updated_desc' ? Colors.blue : Colors.grey,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  'Zamana Göre (Son Değişiklik)',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: sortMode == 'updated_desc'
+                                                        ? FontWeight.bold
+                                                        : FontWeight.normal,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          PopupMenuItem<String>(
+                                            value: 'manual',
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.drag_indicator,
+                                                  size: 18,
+                                                  color: sortMode == 'manual' ? Colors.blue : Colors.grey,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  'Varsayılan (Manuel Sıra)',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: sortMode == 'manual'
+                                                        ? FontWeight.bold
+                                                        : FontWeight.normal,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
@@ -648,7 +721,7 @@ class _NotesScreenState extends State<NotesScreen> {
                                           ),
                                         ),
                                       ),
-                                      query.isNotEmpty
+                                      (query.isNotEmpty || isTimeSorted)
                                           ? Wrap(
                                               spacing: 12,
                                               runSpacing: 12,
@@ -688,7 +761,7 @@ class _NotesScreenState extends State<NotesScreen> {
                                             ),
                                           ),
                                         ),
-                                      query.isNotEmpty
+                                      (query.isNotEmpty || isTimeSorted)
                                           ? Wrap(
                                               spacing: 12,
                                               runSpacing: 12,
