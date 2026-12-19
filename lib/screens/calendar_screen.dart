@@ -2371,13 +2371,18 @@ class _CalendarScreenState extends State<CalendarScreen>
     int comp = aStartMin.compareTo(bStartMin);
     if (comp != 0) return comp;
 
-    // Rule 1: Earlier created event is always placed underneath (first)
-    comp = a.createdAt.compareTo(b.createdAt);
-    if (comp != 0) return comp;
+    // Taslak kartı her zaman en üstte (son sırada) kalsın
+    if (a.id == _draftItemId && b.id != _draftItemId) return 1;
+    if (b.id == _draftItemId && a.id != _draftItemId) return -1;
 
+    // Google Calendar kuralı: Aynı saatte başlayanlardan süresi daha uzun olan sola (alta/önce) yerleşir
     final durA = a.to.difference(a.from);
     final durB = b.to.difference(b.from);
     comp = durB.compareTo(durA);
+    if (comp != 0) return comp;
+
+    // Eşit süreli olanlarda önce oluşturulan solda kalır
+    comp = a.createdAt.compareTo(b.createdAt);
     if (comp != 0) return comp;
 
     return a.id.compareTo(b.id);
@@ -3534,17 +3539,14 @@ class _CalendarScreenState extends State<CalendarScreen>
       final startCompare = startA.compareTo(startB);
       if (startCompare != 0) return startCompare;
 
-      // Rule 1: Earlier created event is always placed underneath (first)
-      final createdA = a is Event
-          ? a.createdAt
-          : (a is TaskItem ? a.createdAt : DateTime(1970));
-      final createdB = b is Event
-          ? b.createdAt
-          : (b is TaskItem ? b.createdAt : DateTime(1970));
+      final idA = a is Event ? a.id : (a is TaskItem ? a.id : '');
+      final idB = b is Event ? b.id : (b is TaskItem ? b.id : '');
 
-      final createdCompare = createdA.compareTo(createdB);
-      if (createdCompare != 0) return createdCompare;
+      // Taslak kartı her zaman en üstte (son sırada) kalsın
+      if (idA == _draftItemId && idB != _draftItemId) return 1;
+      if (idB == _draftItemId && idA != _draftItemId) return -1;
 
+      // Google Calendar kuralı: Aynı saatte başlayanlardan süresi daha uzun olan sola (alta/önce) yerleşir
       final durA = a is Event
           ? a.to.difference(a.from)
           : (a is TaskItem && a.from != null && a.to != null
@@ -3559,8 +3561,17 @@ class _CalendarScreenState extends State<CalendarScreen>
       final durCompare = durB.compareTo(durA);
       if (durCompare != 0) return durCompare;
 
-      final idA = a is Event ? a.id : (a is TaskItem ? a.id : '');
-      final idB = b is Event ? b.id : (b is TaskItem ? b.id : '');
+      // Eşit süreli olanlarda önce oluşturulan solda kalır
+      final createdA = a is Event
+          ? a.createdAt
+          : (a is TaskItem ? a.createdAt : DateTime(1970));
+      final createdB = b is Event
+          ? b.createdAt
+          : (b is TaskItem ? b.createdAt : DateTime(1970));
+
+      final createdCompare = createdA.compareTo(createdB);
+      if (createdCompare != 0) return createdCompare;
+
       return idA.compareTo(idB);
     });
 
