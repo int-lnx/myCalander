@@ -2733,21 +2733,8 @@ class _CalendarScreenState extends State<CalendarScreen>
           final int idx = group[m];
           groupBaseLefts[idx] = baseLeft;
           leftRatios[idx] = baseLeft + m * partWidth;
+          widthRatios[idx] = partWidth;
           textWidthRatios[idx] = partWidth;
-
-          if (m == k - 1) {
-            widthRatios[idx] = partWidth;
-          } else {
-            final int nextIdx = group[m + 1];
-            if (occurrences[idx].to.isAfter(occurrences[nextIdx].to)) {
-              widthRatios[idx] = math.max(
-                partWidth,
-                (availWidth - m * partWidth) * 0.85,
-              );
-            } else {
-              widthRatios[idx] = partWidth;
-            }
-          }
         }
       }
 
