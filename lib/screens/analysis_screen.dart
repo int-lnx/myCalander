@@ -210,9 +210,20 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         matches =
             targetProjId.isNotEmpty && span.event.projectId == targetProjId;
       } else if (limit.linkType == 'KEYWORD') {
-        final kw = (limit.linkedKeyword ?? limit.title).trim().toLowerCase();
+        final kw = (limit.linkedKeyword ?? limit.title)
+            .trim()
+            .toLowerCase()
+            .replaceAll('\u0307', '');
+        final titleTokens = span.event.title
+            .trim()
+            .toLowerCase()
+            .replaceAll('\u0307', '')
+            .split(RegExp(r'[\s,:.;\-_/()]+'))
+            .where((s) => s.isNotEmpty)
+            .toList();
         matches =
-            kw.isNotEmpty && span.event.title.toLowerCase().contains(kw);
+            kw.isNotEmpty &&
+            AppState.containsWholeKeywordTokens(titleTokens, kw);
       }
       if (!matches) continue;
 

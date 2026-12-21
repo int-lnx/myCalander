@@ -480,26 +480,49 @@ class SmartKeywordSuggestionBar extends StatelessWidget {
   static List<WeeklyKeywordRule> filterRules(AppState appState, String query) {
     final all = appState.weeklyKeywordRules;
     if (all.isEmpty) return const [];
-    String q = query.trim().toLowerCase();
-    if (q.isEmpty) return all;
-    final int colonIdx = q.indexOf(':');
-    if (colonIdx > 0) {
-      q = q.substring(0, colonIdx).trim();
-    }
+    final String raw = query.trim().toLowerCase().replaceAll('\u0307', '');
+    if (raw.isEmpty) return all;
+
+    final int colonIdx = raw.indexOf(':');
+    final bool hasColon = colonIdx > 0;
+    final String q = hasColon ? raw.substring(0, colonIdx).trim() : raw;
     if (q.isEmpty) return all;
 
+    final List<WeeklyKeywordRule> exact = [];
     final List<WeeklyKeywordRule> startsWith = [];
-    final List<WeeklyKeywordRule> contains = [];
+    final List<WeeklyKeywordRule> wordStartsWith = [];
+    final List<String> qTokens = q
+        .split(RegExp(r'[\s,.;\-_/()]+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
+
     for (final rule in all) {
-      final kw = rule.keyword.trim().toLowerCase();
+      final kw = rule.keyword.trim().toLowerCase().replaceAll('\u0307', '');
       if (kw.isEmpty) continue;
-      if (kw.startsWith(q)) {
-        startsWith.add(rule);
-      } else if (kw.contains(q) || q.contains(kw)) {
-        contains.add(rule);
+      if (kw == q) {
+        exact.add(rule);
+      } else if (hasColon) {
+        // ":" yazıldıysa önek tamamlanmıştır; yalnızca tam kelime olarak geçen kuralları göster.
+        // Örn: "Al: Market" yazıldığında "Sosyal" (sonu "al" ile bitiyor diye) önerilmez.
+        if (AppState.containsWholeKeywordTokens(qTokens, kw)) {
+          wordStartsWith.add(rule);
+        }
+      } else {
+        // ":" henüz yazılmadıysa baştan eşleşen veya çok kelimeli kurallarda kelime başıyla eşleşenleri öner.
+        // Kelime ortası/sonu alt-metin eşleşmesi (örn: "al" -> "sosyal") yapılmaz.
+        if (kw.startsWith(q)) {
+          startsWith.add(rule);
+        } else {
+          final kwWords = kw
+              .split(RegExp(r'[\s,.;\-_/()]+'))
+              .where((s) => s.isNotEmpty);
+          if (kwWords.any((w) => w.startsWith(q))) {
+            wordStartsWith.add(rule);
+          }
+        }
       }
     }
-    return [...startsWith, ...contains];
+    return [...exact, ...startsWith, ...wordStartsWith];
   }
 
   @override

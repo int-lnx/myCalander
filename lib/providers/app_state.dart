@@ -47,7 +47,7 @@ String? _sanitizeRRule(String? rule, DateTime startDate) {
 }
 
 class AppState extends ChangeNotifier {
-  static const String appVersion = '3.43';
+  static const String appVersion = '3.44';
   bool _showSeritOverlay = true;
   bool get showSeritOverlay => _showSeritOverlay;
   void toggleSeritOverlay() {
@@ -4887,11 +4887,46 @@ class AppState extends ChangeNotifier {
         .firstOrNull;
   }
 
+  static List<String> _tokenizeKeywordText(String text) {
+    return text
+        .trim()
+        .toLowerCase()
+        .replaceAll('\u0307', '')
+        .split(RegExp(r'[\s,:.;\-_/()]+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  /// `haystackTokens` içinde `needle` kelimesinin (veya çok kelimeli ifadesinin)
+  /// tam kelime sınırlarıyla geçip geçmediğini kontrol eder.
+  /// Örn: "sosyal" içinde "al" eşleşmez; "al" veya "market al" içinde "al" eşleşir.
+  static bool containsWholeKeywordTokens(
+    List<String> haystackTokens,
+    String needle,
+  ) {
+    final needleTokens = _tokenizeKeywordText(needle);
+    if (needleTokens.isEmpty || haystackTokens.length < needleTokens.length) {
+      return false;
+    }
+    for (int i = 0; i <= haystackTokens.length - needleTokens.length; i++) {
+      bool allMatch = true;
+      for (int j = 0; j < needleTokens.length; j++) {
+        if (haystackTokens[i + j] != needleTokens[j]) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) return true;
+    }
+    return false;
+  }
+
   /// Yeni kayıt oluşturulurken başlık içinde ":" önekiyle eşleşen akıllı kelime kuralını bulur.
   /// Yalnızca iki nokta üst üste (:) kullanıldığında ":" öncesindeki kısım eşleştirilir
   /// (örn: "Reading: George Orwell" -> "Reading"). ":" yoksa akıllı kelime tetiklenmez.
+  /// Alt-kelime (substring) eşleşmesi yapılmaz; sadece birebir veya tam kelime eşleşmesi kabul edilir.
   WeeklyKeywordRule? matchWeeklyKeywordRule(String title) {
-    final lower = title.trim().toLowerCase();
+    final lower = title.trim().toLowerCase().replaceAll('\u0307', '');
     if (lower.isEmpty || _weeklyKeywordRules.isEmpty) return null;
 
     final int colonIdx = lower.indexOf(':');
@@ -4902,28 +4937,24 @@ class AppState extends ChangeNotifier {
 
     // 1. ":" öncesi birebir eşleşme
     for (final rule in _weeklyKeywordRules) {
-      final kw = rule.keyword.trim().toLowerCase();
+      final kw = rule.keyword.trim().toLowerCase().replaceAll('\u0307', '');
       if (kw.isNotEmpty && beforeColon == kw) {
         return rule;
       }
     }
 
-    // 2. ":" öncesinde birden fazla kelime varsa uzun anahtar kelimeden kısaya doğru eşleştir
+    // 2. ":" öncesinde birden fazla kelime varsa uzun anahtar kelimeden kısaya doğru
+    //    yalnızca tam kelime sınırlarıyla eşleştir (örn: "Al" sadece "Al" kelimesini yakalar, "Sosyal"ı değil)
     final sorted = List<WeeklyKeywordRule>.from(_weeklyKeywordRules)
       ..sort(
         (a, b) => b.keyword.trim().length.compareTo(a.keyword.trim().length),
       );
-    final tokens = beforeColon
-        .split(RegExp(r'[\s,.;\-_/()]+'))
-        .where((s) => s.isNotEmpty)
-        .toList();
+    final tokens = _tokenizeKeywordText(beforeColon);
     for (final rule in sorted) {
-      final kw = rule.keyword.trim().toLowerCase();
+      final kw = rule.keyword.trim().toLowerCase().replaceAll('\u0307', '');
       if (kw.isEmpty) continue;
-      if (kw.length <= 2) {
-        if (tokens.contains(kw)) return rule;
-      } else {
-        if (beforeColon.contains(kw)) return rule;
+      if (containsWholeKeywordTokens(tokens, kw)) {
+        return rule;
       }
     }
     return null;
@@ -5266,10 +5297,12 @@ class AppState extends ChangeNotifier {
     // 1. Önce kullanıcının tanımladığı Anahtar Kelime Kurallarına bak (uzun kelimeler öncelikli)
     final sortedRules = List<WeeklyKeywordRule>.from(_weeklyKeywordRules)
       ..sort((a, b) => b.keyword.length.compareTo(a.keyword.length));
+    final lowerTokens = _tokenizeKeywordText(lower);
 
     for (final rule in sortedRules) {
-      final kw = rule.keyword.trim().toLowerCase();
-      if (kw.isNotEmpty && (lower == kw || lower.contains(kw))) {
+      final kw = rule.keyword.trim().toLowerCase().replaceAll('\u0307', '');
+      if (kw.isNotEmpty &&
+          (lower == kw || containsWholeKeywordTokens(lowerTokens, kw))) {
         return Color(resolveKeywordRuleColor(rule));
       }
     }
