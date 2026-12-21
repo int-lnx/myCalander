@@ -27,6 +27,13 @@ class TaskItem {
   final DateTime createdAt;
   final DateTime? completedDate;
   final bool showInMonthView;
+  final bool isReminder;
+
+  /// Süresiz, başlangıç anında noktasal olarak gösterilen hatırlatma görevi mi?
+  bool get isPointReminder =>
+      !isAllDay &&
+      from != null &&
+      (isReminder || (to != null && from!.isAtSameMomentAs(to!)));
 
   TaskItem({
     required this.id,
@@ -56,10 +63,13 @@ class TaskItem {
     DateTime? createdAt,
     this.completedDate,
     this.showInMonthView = true,
+    this.isReminder = false,
   }) : seriesId = seriesId ?? id,
        createdAt = createdAt ?? DateTime.now(),
        from = (isAllDay && from != null) ? DateTime(from.year, from.month, from.day) : from,
-       to = (isAllDay && to != null) ? DateTime(to.year, to.month, to.day) : to;
+       to = (isAllDay && to != null)
+           ? DateTime(to.year, to.month, to.day)
+           : ((isReminder && !isAllDay && from != null) ? from : to);
 
   TaskItem copyWith({
     String? id,
@@ -92,6 +102,7 @@ class TaskItem {
     DateTime? createdAt,
     DateTime? completedDate,
     bool? showInMonthView,
+    bool? isReminder,
     bool clearCompletedDate = false,
   }) {
     return TaskItem(
@@ -122,6 +133,7 @@ class TaskItem {
       createdAt: createdAt ?? this.createdAt,
       completedDate: clearCompletedDate ? null : (completedDate ?? this.completedDate),
       showInMonthView: showInMonthView ?? this.showInMonthView,
+      isReminder: isReminder ?? this.isReminder,
     );
   }
 
@@ -154,6 +166,7 @@ class TaskItem {
       'createdAt': createdAt.toIso8601String(),
       'completedDate': completedDate?.toIso8601String(),
       'showInMonthView': showInMonthView,
+      'isReminder': isReminder,
     };
   }
 
@@ -199,6 +212,7 @@ class TaskItem {
       })(),
       completedDate: json['completedDate'] != null ? DateTime.parse(json['completedDate']) : null,
       showInMonthView: json['showInMonthView'] as bool? ?? true,
+      isReminder: json['isReminder'] as bool? ?? false,
     );
   }
 }

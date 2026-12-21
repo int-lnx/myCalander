@@ -141,6 +141,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   DateTime _draftFrom = DateTime.now();
   DateTime _draftTo = DateTime.now().add(const Duration(hours: 1));
   bool _draftIsAllDay = false;
+  bool _draftIsReminder = false;
   int _draftColorValue = 0xFF2196F3;
   String _draftTag = 'Genel';
   String? _draftSubTag;
@@ -3264,20 +3265,11 @@ class _CalendarScreenState extends State<CalendarScreen>
     // Split timed tasks into reminders and regular tasks
     final regularTimedTasks = allTasksToRender
         .where(
-          (t) =>
-              !t.isAllDay &&
-              t.from != null &&
-              (t.to == null || !t.from!.isAtSameMomentAs(t.to!)),
+          (t) => !t.isAllDay && t.from != null && !t.isPointReminder,
         )
         .toList();
     final taskReminders = allTasksToRender
-        .where(
-          (t) =>
-              !t.isAllDay &&
-              t.from != null &&
-              t.to != null &&
-              t.from!.isAtSameMomentAs(t.to!),
-        )
+        .where((t) => t.isPointReminder)
         .toList();
 
     calendarItems.addAll(regularTimedEvents);
@@ -4325,11 +4317,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     from = appointment.from;
                                     to = appointment.to ?? appointment.from;
                                   }
-                                  isReminder =
-                                      !isAllDay &&
-                                      from != null &&
-                                      to != null &&
-                                      from.isAtSameMomentAs(to);
+                                  isReminder = appointment.isPointReminder;
                                   if (appointment.id == 'dummy_t' ||
                                       appointment.id == 'dummy_e' ||
                                       appointment.id == 'dummy_eval') {
@@ -4519,92 +4507,168 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     final double leftShift =
                                         bounds.left - colStart;
 
+                                    // Aynı saat civarındaki birden fazla noktasal hatırlatmayı soldan sağa yan yana diz
+                                    int dotIndex = 0;
+                                    final String currentId =
+                                        appointment is TaskItem
+                                        ? appointment.id
+                                        : (appointment is Event
+                                              ? appointment.id
+                                              : '');
+                                    for (final t in appState.tasks) {
+                                      if (!t.isPointReminder ||
+                                          t.id == currentId ||
+                                          t.from == null) {
+                                        continue;
+                                      }
+                                      final tf = t.from!.toLocal();
+                                      final fl = from.toLocal();
+                                      if (tf.year == fl.year &&
+                                          tf.month == fl.month &&
+                                          tf.day == fl.day &&
+                                          (tf.difference(fl).inMinutes).abs() <
+                                              15 &&
+                                          t.id.compareTo(currentId) < 0) {
+                                        dotIndex++;
+                                      }
+                                    }
+                                    if (dotIndex > 5) dotIndex = 5;
+
+                                    final String timeLabel =
+                                        '${from.hour.toString().padLeft(2, '0')}:${from.minute.toString().padLeft(2, '0')}';
+                                    final bool isDarkTheme =
+                                        appState.isDarkMode;
+                                    final Color dotRingColor = isDarkTheme
+                                        ? const Color(0xFF1E1E1E)
+                                        : Colors.white;
+                                    final double leftOffset =
+                                        -leftShift + 3.0 + (dotIndex * 18.0);
+
                                     return OverflowBox(
                                       alignment: Alignment.topLeft,
-                                      maxWidth: columnWidth,
-                                      minWidth: columnWidth,
-                                      maxHeight: 24.0,
-                                      minHeight: 24.0,
+                                      maxWidth: 18.0,
+                                      minWidth: 18.0,
+                                      maxHeight: 18.0,
+                                      minHeight: 18.0,
                                       child: Transform.translate(
-                                        offset: Offset(-leftShift, -12.0),
-                                        child: wrapWithSelection(
-                                          Stack(
-                                            clipBehavior: Clip.none,
-                                            children: [
-                                              Positioned(
-                                                left: 0,
-                                                right: 0,
-                                                top: 12.0,
-                                                child: Container(
-                                                  height: 1.5,
-                                                  color: reminderBorderColor,
-                                                ),
+                                        offset: Offset(leftOffset, -9.0),
+                                        child: MouseRegion(
+                                          cursor: SystemMouseCursors.click,
+                                          child: Tooltip(
+                                            waitDuration: const Duration(
+                                              milliseconds: 100,
+                                            ),
+                                            showDuration: const Duration(
+                                              seconds: 4,
+                                            ),
+                                            preferBelow: false,
+                                            verticalOffset: 12,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isDarkTheme
+                                                  ? const Color(0xFF1E222B)
+                                                  : const Color(0xFF263238),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: reminderBorderColor
+                                                    .withValues(alpha: 0.8),
+                                                width: 1.2,
                                               ),
-                                              Positioned(
-                                                left: 0,
-                                                top: 8.5,
+                                              boxShadow: const [
+                                                BoxShadow(
+                                                  color: Colors.black38,
+                                                  blurRadius: 8,
+                                                  offset: Offset(0, 3),
+                                                ),
+                                              ],
+                                            ),
+                                            richMessage: TextSpan(
+                                              children: [
+                                                TextSpan(
+                                                  text: isCompleted
+                                                      ? '✓ '
+                                                      : '● ',
+                                                  style: TextStyle(
+                                                    color: reminderBorderColor,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                                TextSpan(
+                                                  text: title,
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 12,
+                                                    decoration: isCompleted
+                                                        ? TextDecoration
+                                                              .lineThrough
+                                                        : null,
+                                                  ),
+                                                ),
+                                                TextSpan(
+                                                  text: '  $timeLabel',
+                                                  style: const TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            child: GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () {
+                                                if (currentId == _draftItemId) {
+                                                  _draftTitleFocusNode
+                                                      .requestFocus();
+                                                  return;
+                                                }
+                                                if (_isDraftActive) return;
+                                                _lastFocusedItem = appointment;
+                                                _lastFocusedOccurrenceFrom =
+                                                    from;
+                                                _showItemDetailsDialog(
+                                                  context,
+                                                  appointment,
+                                                  tappedDate: from,
+                                                );
+                                              },
+                                              child: Center(
                                                 child: Container(
-                                                  width: 7,
-                                                  height: 7,
+                                                  width: 14,
+                                                  height: 14,
                                                   decoration: BoxDecoration(
                                                     color: reminderBorderColor,
                                                     shape: BoxShape.circle,
                                                     border: Border.all(
-                                                      color: Colors.black,
-                                                      width: 1.0,
+                                                      color: isSelected
+                                                          ? Colors.green.shade400
+                                                          : dotRingColor,
+                                                      width: 2.0,
                                                     ),
-                                                  ),
-                                                ),
-                                              ),
-                                              Positioned(
-                                                left: 12,
-                                                bottom: 13.5,
-                                                right: 4,
-                                                child: Align(
-                                                  alignment:
-                                                      Alignment.bottomLeft,
-                                                  child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 4,
-                                                          vertical: 1,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.white
-                                                          .withValues(
-                                                            alpha: 0.85,
-                                                          ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            4,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      title,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        color:
-                                                            reminderBorderColor,
-                                                        fontSize:
-                                                            9 *
-                                                            appState
-                                                                .fontSizeMultiplier,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        decoration: isCompleted
-                                                            ? TextDecoration
-                                                                  .lineThrough
-                                                            : null,
+                                                    boxShadow: const [
+                                                      BoxShadow(
+                                                        color: Colors.black26,
+                                                        blurRadius: 4,
+                                                        offset: Offset(0, 1),
                                                       ),
-                                                    ),
+                                                    ],
                                                   ),
+                                                  child: isCompleted
+                                                      ? const Icon(
+                                                          Icons.check,
+                                                          size: 9,
+                                                          color: Colors.white,
+                                                        )
+                                                      : null,
                                                 ),
                                               ),
-                                            ],
+                                            ),
                                           ),
-                                          isSelected: isSelected,
                                         ),
                                       ),
                                     );
@@ -7228,6 +7292,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         _draftIsTrackingEnabled = false;
         _draftShowInMonthView = true;
         _draftIsAllDay = initialIsAllDay;
+        _draftIsReminder = false;
         _draftSheetExpanded = false;
         _draftSheetHeight = 172.0;
         _lastAppliedDraftKeywordRuleId = null;
@@ -7454,6 +7519,7 @@ class _CalendarScreenState extends State<CalendarScreen>
     FocusScope.of(context).unfocus();
     setState(() {
       _isDraftActive = false;
+      _draftIsReminder = false;
       _draftSheetExpanded = false;
       _draftSheetHeight = 172.0;
       _lastAppliedDraftKeywordRuleId = null;
@@ -7665,14 +7731,16 @@ class _CalendarScreenState extends State<CalendarScreen>
     final List<int> finalNotifs = List<int>.from(_draftNotificationOffsets);
 
     if (_draftIsTask) {
+      final bool isPointRem = _draftIsReminder && !_draftIsAllDay;
       final newTask = TaskItem(
         id: IdGenerator.generate(title, date: activeFrom),
         title: title,
         details: _draftDetailsCtrl.text.trim(),
         isCompleted: false,
         from: activeFrom,
-        to: activeTo,
+        to: isPointRem ? activeFrom : activeTo,
         isAllDay: _draftIsAllDay,
+        isReminder: isPointRem,
         colorValue: finalColor,
         tag: finalTag,
         subTag: _draftSubTag,
@@ -7690,9 +7758,14 @@ class _CalendarScreenState extends State<CalendarScreen>
       );
       appState.addTask(newTask);
       _cancelInteractiveDraft();
-      _showUndoSnackBar('"$title" görevi oluşturuldu', () {
-        appState.deleteTask(newTask.id);
-      });
+      _showUndoSnackBar(
+        isPointRem
+            ? '"$title" hatırlatması oluşturuldu'
+            : '"$title" görevi oluşturuldu',
+        () {
+          appState.deleteTask(newTask.id);
+        },
+      );
     } else {
       final newEvent = Event(
         id: IdGenerator.generate(title, date: activeFrom),
@@ -7730,14 +7803,16 @@ class _CalendarScreenState extends State<CalendarScreen>
     );
 
     if (_draftIsTask) {
+      final bool isPointRem = _draftIsReminder && !_draftIsAllDay;
       return TaskItem(
         id: _draftItemId,
         title: displayTitle,
         details: _draftDetailsCtrl.text.trim(),
         isCompleted: false,
         from: _draftFrom,
-        to: _draftTo,
+        to: isPointRem ? _draftFrom : _draftTo,
         isAllDay: _draftIsAllDay,
+        isReminder: isPointRem,
         colorValue: _draftColorValue,
         tag: _draftTag,
         subTag: _draftSubTag,
@@ -7949,6 +8024,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 _draftIsTask = false;
                                 _draftTag = nextTag;
                                 _draftSubTag = null;
+                                _draftIsReminder = false;
+                                if (!_draftTo.isAfter(_draftFrom)) {
+                                  _draftTo = _draftFrom.add(
+                                    const Duration(hours: 1),
+                                  );
+                                }
                                 _draftColorValue =
                                     appState.getEventTagColor(nextTag) ??
                                     0xFF2196F3;
@@ -8363,7 +8444,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 picked.hour,
                                 picked.minute,
                               );
-                              _draftTo = _draftFrom.add(dur);
+                              _draftTo = _draftIsReminder
+                                  ? _draftFrom
+                                  : _draftFrom.add(dur);
                             });
                           }
                         },
@@ -8400,84 +8483,138 @@ class _CalendarScreenState extends State<CalendarScreen>
                           ),
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          '—',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white54 : Colors.black54,
+                      if (!_draftIsReminder) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            '—',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white54 : Colors.black54,
+                            ),
                           ),
                         ),
-                      ),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () async {
-                          final picked = await showTimePicker(
-                            context: context,
-                            initialTime: TimeOfDay.fromDateTime(activeTo),
-                          );
-                          if (picked != null) {
-                            var nextTo = DateTime(
-                              _draftFrom.year,
-                              _draftFrom.month,
-                              _draftFrom.day,
-                              picked.hour,
-                              picked.minute,
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () async {
+                            final picked = await showTimePicker(
+                              context: context,
+                              initialTime: TimeOfDay.fromDateTime(activeTo),
                             );
-                            if (!nextTo.isAfter(_draftFrom)) {
-                              nextTo = _draftFrom.add(
-                                const Duration(minutes: 30),
+                            if (picked != null) {
+                              var nextTo = DateTime(
+                                _draftFrom.year,
+                                _draftFrom.month,
+                                _draftFrom.day,
+                                picked.hour,
+                                picked.minute,
                               );
+                              if (!nextTo.isAfter(_draftFrom)) {
+                                nextTo = _draftFrom.add(
+                                  const Duration(minutes: 30),
+                                );
+                              }
+                              setState(() {
+                                _draftTo = nextTo;
+                              });
                             }
-                            setState(() {
-                              _draftTo = nextTo;
-                            });
-                          }
-                        },
-                        child: Container(
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: accentColor.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              endTimeStr,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 5,
+                            horizontal: 6,
+                            vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: accentColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: accentColor.withValues(alpha: 0.4),
-                            ),
+                            color: isDark
+                                ? Colors.white10
+                                : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            endTimeStr,
+                            durLabel,
                             style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: accentColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white70 : Colors.black54,
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.white10 : Colors.grey.shade200,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          durLabel,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white70 : Colors.black54,
-                          ),
-                        ),
-                      ),
+                      ],
                     ],
                     const SizedBox(width: 6),
+                    // Hatırlatma (Süresiz Noktasal Görev) Seçeneği
+                    FilterChip(
+                      avatar: Icon(
+                        Icons.fiber_manual_record,
+                        size: 11,
+                        color: _draftIsReminder
+                            ? Colors.deepOrange
+                            : Colors.grey,
+                      ),
+                      label: const Text(
+                        'Hatırlatma',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      selected: _draftIsReminder,
+                      selectedColor: Colors.deepOrange.withValues(alpha: 0.16),
+                      checkmarkColor: Colors.deepOrange,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (val) {
+                        setState(() {
+                          if (val) {
+                            if (!_draftIsTask) {
+                              final nextTag =
+                                  appState.taskTags.contains('Yapılacaklar')
+                                  ? 'Yapılacaklar'
+                                  : (appState.taskTags.isNotEmpty
+                                        ? appState.taskTags.first
+                                        : 'Yapılacaklar');
+                              _draftIsTask = true;
+                              _draftTag = nextTag;
+                              _draftSubTag = null;
+                              _draftColorValue =
+                                  appState.getTaskTagColor(nextTag) ??
+                                  0xFF4CAF50;
+                            }
+                            _draftIsAllDay = false;
+                            _draftIsReminder = true;
+                            _draftTo = _draftFrom;
+                          } else {
+                            _draftIsReminder = false;
+                            if (!_draftTo.isAfter(_draftFrom)) {
+                              _draftTo = _draftFrom.add(
+                                const Duration(hours: 1),
+                              );
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(width: 4),
                     // Tüm Gün Seçeneği
                     FilterChip(
                       label: const Text(
@@ -8490,6 +8627,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       onSelected: (val) {
                         setState(() {
                           _draftIsAllDay = val;
+                          if (val) _draftIsReminder = false;
                         });
                       },
                     ),
@@ -8509,21 +8647,30 @@ class _CalendarScreenState extends State<CalendarScreen>
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight:
-                                !_draftIsAllDay && durMinutes == preset.minutes
+                                !_draftIsAllDay &&
+                                    !_draftIsReminder &&
+                                    durMinutes == preset.minutes
                                 ? FontWeight.bold
                                 : FontWeight.w500,
                             color:
-                                !_draftIsAllDay && durMinutes == preset.minutes
+                                !_draftIsAllDay &&
+                                    !_draftIsReminder &&
+                                    durMinutes == preset.minutes
                                 ? accentColor
                                 : null,
                           ),
                         ),
                         selected:
-                            !_draftIsAllDay && durMinutes == preset.minutes,
+                            !_draftIsAllDay &&
+                            !_draftIsReminder &&
+                            durMinutes == preset.minutes,
                         showCheckmark: false,
                         selectedColor: accentColor.withValues(alpha: 0.16),
                         side: BorderSide(
-                          color: !_draftIsAllDay && durMinutes == preset.minutes
+                          color:
+                              !_draftIsAllDay &&
+                                  !_draftIsReminder &&
+                                  durMinutes == preset.minutes
                               ? accentColor.withValues(alpha: 0.65)
                               : (isDark
                                     ? Colors.white24
@@ -8539,6 +8686,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         onSelected: (_) {
                           setState(() {
                             _draftIsAllDay = false;
+                            _draftIsReminder = false;
                             _draftTo = _draftFrom.add(
                               Duration(minutes: preset.minutes),
                             );

@@ -44,6 +44,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   String? _subTag;
   late int _importance;
   late bool _isAllDay;
+  late bool _isReminder;
   late bool _hasDate;
   String? _recurrenceRule;
   String? _projectId;
@@ -94,6 +95,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     _subTag = task?.subTag ?? widget.initialSubTag;
     _importance = task?.importance ?? 0;
     _isAllDay = task?.isAllDay ?? false;
+    _isReminder = task?.isPointReminder ?? false;
     _recurrenceRule = task?.recurrenceRule;
     _projectId = task?.projectId;
     _superTaskId = task?.superTaskId ?? widget.initialSuperTaskId;
@@ -528,7 +530,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               ? _to!.difference(_from!)
               : const Duration(hours: 1);
           _from = picked;
-          if (_to != null &&
+          if (_isReminder) {
+            _to = _from;
+          } else if (_to != null &&
               (_to!.isBefore(_from!) || _to!.isAtSameMomentAs(_from!))) {
             _to = _from!.add(
               diff.inMinutes > 0 ? diff : const Duration(hours: 1),
@@ -1055,13 +1059,28 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   Widget _buildDurationChip(BuildContext context, String label, int minutes) {
+    final bool isSelected = minutes == 0
+        ? _isReminder
+        : (!_isReminder &&
+              _from != null &&
+              _to != null &&
+              _to!.difference(_from!).inMinutes == minutes);
     return Padding(
       padding: const EdgeInsets.only(right: 8.0),
-      child: ActionChip(
+      child: ChoiceChip(
         label: Text(label),
-        onPressed: () {
+        selected: isSelected,
+        showCheckmark: false,
+        onSelected: (_) {
           setState(() {
-            _to = _from!.add(Duration(minutes: minutes));
+            if (minutes == 0) {
+              _isReminder = true;
+              _isAllDay = false;
+              _to = _from;
+            } else {
+              _isReminder = false;
+              _to = _from!.add(Duration(minutes: minutes));
+            }
           });
         },
       ),
@@ -1451,14 +1470,68 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                 ),
                               ),
                               value: _isAllDay,
-                              onChanged: (val) =>
-                                  setState(() => _isAllDay = val),
+                              onChanged: (val) => setState(() {
+                                _isAllDay = val;
+                                if (val) _isReminder = false;
+                              }),
                             ),
                           ),
                         ),
                       ],
                     ],
                   ),
+                  if (_hasDate && !_isAllDay) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: _isReminder
+                            ? Colors.deepOrange.withOpacity(0.08)
+                            : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _isReminder
+                              ? Colors.deepOrange.withOpacity(0.35)
+                              : Colors.grey.shade300,
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                        ),
+                        dense: true,
+                        secondary: Icon(
+                          Icons.fiber_manual_record,
+                          size: 16,
+                          color: _isReminder
+                              ? Colors.deepOrange
+                              : Colors.grey.shade500,
+                        ),
+                        title: const Text(
+                          'Hatırlatma (Süresiz)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Takvimde başlangıç saatinde noktasal görünür',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        value: _isReminder,
+                        onChanged: (val) => setState(() {
+                          _isReminder = val;
+                          if (val) {
+                            _isAllDay = false;
+                            _to = _from;
+                          } else if (_from != null &&
+                              (_to == null ||
+                                  !_to!.isAfter(_from!))) {
+                            _to = _from!.add(const Duration(hours: 1));
+                          }
+                        }),
+                      ),
+                    ),
+                  ],
 
                   // ── Başlangıç & Bitiş (Madde 2: Yan Yana & Tek Pop-up) ───
                   if (_hasDate) ...[
@@ -1505,7 +1578,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                             ),
                                             const SizedBox(width: 4),
                                             Text(
-                                              'Başlangıç',
+                                              _isReminder
+                                                  ? 'Hatırlatma Zamanı'
+                                                  : 'Başlangıç',
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,
@@ -1538,70 +1613,72 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () =>
-                                      _pickCombinedDateTime(context, false),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.indigo.withOpacity(0.06),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: Colors.indigo.withOpacity(0.3),
+                              if (!_isReminder) ...[
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () =>
+                                        _pickCombinedDateTime(context, false),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
                                       ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              Icons.stop_circle_outlined,
-                                              size: 14,
-                                              color: Colors.indigo.shade700,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'Bitiş',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
+                                      decoration: BoxDecoration(
+                                        color: Colors.indigo.withOpacity(0.06),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: Colors.indigo.withOpacity(0.3),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                Icons.stop_circle_outlined,
+                                                size: 14,
                                                 color: Colors.indigo.shade700,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'Bitiş',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.indigo.shade700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${_to!.day}/${_to!.month}/${_to!.year}',
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (!_isAllDay) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${_to!.hour.toString().padLeft(2, '0')}:${_to!.minute.toString().padLeft(2, '0')}',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.indigo.shade900,
                                               ),
                                             ),
                                           ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${_to!.day}/${_to!.month}/${_to!.year}',
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (!_isAllDay) ...[
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${_to!.hour.toString().padLeft(2, '0')}:${_to!.minute.toString().padLeft(2, '0')}',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.indigo.shade900,
-                                            ),
-                                          ),
                                         ],
-                                      ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                           if (!_isAllDay) ...[
@@ -2124,8 +2201,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         details: _detailsController.text,
         isCompleted: widget.existingTask?.isCompleted ?? false,
         from: _hasDate ? _from : null,
-        to: _hasDate ? _to : null,
+        to: (_hasDate && !_isAllDay && _isReminder)
+            ? _from
+            : (_hasDate ? _to : null),
         isAllDay: _hasDate ? _isAllDay : false,
+        isReminder: _hasDate && !_isAllDay && _isReminder,
         colorValue: resolvedColor,
         tag: _tag,
         subTag: _subTag,
