@@ -417,6 +417,10 @@ class _NotesScreenState extends State<NotesScreen> {
                                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
                                   child: TextField(
                                     controller: _titleController,
+                                    enableInteractiveSelection: true,
+                                    selectionControls:
+                                        materialTextSelectionControls,
+                                    contextMenuBuilder: _buildNoteContextMenu,
                                     decoration: const InputDecoration(
                                       hintText: 'Başlık',
                                       border: InputBorder.none,
@@ -456,6 +460,12 @@ class _NotesScreenState extends State<NotesScreen> {
                                         child: TextField(
                                           controller: _contentController,
                                           maxLines: null,
+                                          keyboardType: TextInputType.multiline,
+                                          enableInteractiveSelection: true,
+                                          selectionControls:
+                                              materialTextSelectionControls,
+                                          contextMenuBuilder:
+                                              _buildNoteContextMenu,
                                           decoration: const InputDecoration(
                                             hintText: 'Not alın...',
                                             border: InputBorder.none,
@@ -931,6 +941,16 @@ class _NoteCardState extends State<NoteCard> {
   }
 }
 
+Widget _buildNoteContextMenu(
+  BuildContext context,
+  EditableTextState editableTextState,
+) {
+  return AdaptiveTextSelectionToolbar.buttonItems(
+    anchors: editableTextState.contextMenuAnchors,
+    buttonItems: editableTextState.contextMenuButtonItems,
+  );
+}
+
 class EditNoteDialog extends StatefulWidget {
   final AppState appState;
   final Note note;
@@ -988,6 +1008,9 @@ class _EditNoteDialogState extends State<EditNoteDialog> {
           Expanded(
             child: TextField(
               controller: _titleController,
+              enableInteractiveSelection: true,
+              selectionControls: materialTextSelectionControls,
+              contextMenuBuilder: _buildNoteContextMenu,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 18,
@@ -1038,6 +1061,10 @@ class _EditNoteDialogState extends State<EditNoteDialog> {
                   TextField(
                     controller: _contentController,
                     maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    enableInteractiveSelection: true,
+                    selectionControls: materialTextSelectionControls,
+                    contextMenuBuilder: _buildNoteContextMenu,
                     style: TextStyle(
                       fontSize: 14,
                       color: isNoteDark ? Colors.white70 : Colors.black87,
