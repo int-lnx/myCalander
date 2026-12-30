@@ -78,7 +78,7 @@ class TasksScreen extends StatefulWidget {
 }
 
 class _TasksScreenState extends State<TasksScreen> {
-  String _selectedTab = 'Tüm Tarihliler';
+  String _selectedTab = 'Tümü';
   String _sortMode = 'CREATED_DATE'; // 'CUSTOM' (Benim sıralamam), 'DATE', 'IMPORTANCE', 'CREATED_DATE'
   final Set<String> _animatingTaskIds = {};
 
@@ -477,11 +477,11 @@ class _TasksScreenState extends State<TasksScreen> {
 
     // Sadece tek bir grup ve adı "" ise (hiç subTag yok) → düz liste göster
     // Ayrıca "Tüm Tarihliler" veya "Tüm Tarihsizler" sekmelerinde kategori gruplamayı kaldırıyoruz.
-    final hasSubGroups = (selectedTag != 'Tüm Tarihliler' && selectedTag != 'Tüm Tarihsizler' && selectedTag != 'Yapılanlar') &&
+    final hasSubGroups = (selectedTag != 'Tümü' && selectedTag != 'Tüm Tarihliler' && selectedTag != 'Tüm Tarihsizler' && selectedTag != 'Yapılanlar') &&
         (sortedKeys.length > 1 || (sortedKeys.length == 1 && sortedKeys.first.isNotEmpty));
 
     // Mevcut tab'ın tag değeri
-    final currentTag = (selectedTag == 'Tüm Tarihliler' || selectedTag == 'Tüm Tarihsizler' || selectedTag == 'Yapılanlar') ? null : selectedTag;
+    final currentTag = (selectedTag == 'Tümü' || selectedTag == 'Tüm Tarihliler' || selectedTag == 'Tüm Tarihsizler' || selectedTag == 'Yapılanlar') ? null : selectedTag;
 
     if (!hasSubGroups) {
       if (_sortMode == 'CUSTOM') {
@@ -683,6 +683,7 @@ class _TasksScreenState extends State<TasksScreen> {
       }).toList();
     } else {
       displayedTasks = tasks.where((t) {
+        if (_selectedTab == 'Tümü') return true;
         if (_selectedTab == 'Tüm Tarihliler') return t.from != null;
         if (_selectedTab == 'Tüm Tarihsizler') return t.from == null;
         if (_selectedTab == 'Yapılanlar') return t.isInProgress == true;
@@ -753,7 +754,7 @@ class _TasksScreenState extends State<TasksScreen> {
     }
 
     // Group tags
-    final tabs = ['Tüm Tarihliler', 'Tüm Tarihsizler', 'Yapılanlar', ...appState.taskTags];
+    final tabs = ['Tümü', 'Tüm Tarihliler', 'Tüm Tarihsizler', 'Yapılanlar', ...appState.taskTags];
 
     final now = DateTime.now();
 
@@ -808,7 +809,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   onPressed: () {
-                    final isAllTab = _selectedTab == 'Tüm Tarihliler' || _selectedTab == 'Tüm Tarihsizler' || _selectedTab == 'Yapılanlar';
+                    final isAllTab = _selectedTab == 'Tümü' || _selectedTab == 'Tüm Tarihliler' || _selectedTab == 'Tüm Tarihsizler' || _selectedTab == 'Yapılanlar';
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -842,7 +843,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     }
                   },
                   itemBuilder: (context) {
-                    final isAllTab = _selectedTab == 'Tüm Tarihliler' || _selectedTab == 'Tüm Tarihsizler' || _selectedTab == 'Yapılanlar';
+                    final isAllTab = _selectedTab == 'Tümü' || _selectedTab == 'Tüm Tarihliler' || _selectedTab == 'Tüm Tarihsizler' || _selectedTab == 'Yapılanlar';
                     return [
                       PopupMenuItem(
                         enabled: false,
@@ -964,6 +965,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   final isSelected = tab == _selectedTab;
                   final count = tasks.where((t) {
                     if (t.isCompleted) return false;
+                    if (tab == 'Tümü') return true;
                     if (tab == 'Tüm Tarihliler') return t.from != null;
                     if (tab == 'Tüm Tarihsizler') return t.from == null;
                     if (tab == 'Yapılanlar') return t.isInProgress == true;
@@ -973,9 +975,12 @@ class _TasksScreenState extends State<TasksScreen> {
                     onTap: () {
                       setState(() {
                         _selectedTab = tab;
+                        if (tab == 'Tümü') {
+                          _sortMode = 'CREATED_DATE';
+                        }
                       });
                     },
-                    onLongPress: (tab == 'Tüm Tarihliler' || tab == 'Tüm Tarihsizler' || tab == 'Yapılanlar')
+                    onLongPress: (tab == 'Tümü' || tab == 'Tüm Tarihliler' || tab == 'Tüm Tarihsizler' || tab == 'Yapılanlar')
                         ? null
                         : () {
                             Navigator.push(
@@ -1123,7 +1128,7 @@ class _TasksScreenState extends State<TasksScreen> {
               onPressed: () {
                 appState.deleteTaskCategory(categoryName);
                 setState(() {
-                  _selectedTab = 'Tüm Tarihliler';
+                  _selectedTab = 'Tümü';
                 });
                 Navigator.pop(context);
               },
