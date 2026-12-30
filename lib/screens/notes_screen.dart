@@ -17,6 +17,8 @@ class _NotesScreenState extends State<NotesScreen> {
   bool _isExpanded = false;
   bool _isSearching = false;
   String _searchQuery = '';
+  String? _selectedTagFilter;
+  static const int _maxVisibleTagChips = 6;
   final _searchController = TextEditingController();
   final _titleController = TextEditingController();
   final _contentController = FormattedTextEditingController();
@@ -340,6 +342,115 @@ class _NotesScreenState extends State<NotesScreen> {
     );
   }
 
+  void _showAllTagsFilterPopup(
+    BuildContext context,
+    List<MapEntry<String, int>> sortedTags,
+    int totalNotesCount,
+    bool isDark,
+  ) {
+    final searchCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final q = searchCtrl.text.trim().toLowerCase();
+            final visible = q.isEmpty
+                ? sortedTags
+                : sortedTags
+                    .where((e) => e.key.toLowerCase().contains(q))
+                    .toList();
+            return AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.label_outline, size: 20),
+                  const SizedBox(width: 8),
+                  Text('Tüm Etiketler (${sortedTags.length})'),
+                ],
+              ),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (sortedTags.length > 8) ...[
+                      TextField(
+                        controller: searchCtrl,
+                        onChanged: (_) => setDialogState(() {}),
+                        decoration: InputDecoration(
+                          hintText: 'Etiket ara...',
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(ctx).size.height * 0.45,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: Text('Tümü ($totalNotesCount)'),
+                              selected: _selectedTagFilter == null,
+                              onSelected: (_) {
+                                setState(() => _selectedTagFilter = null);
+                                Navigator.pop(ctx);
+                              },
+                            ),
+                            ...visible.map((entry) {
+                              final isSel = _selectedTagFilter == entry.key;
+                              return ChoiceChip(
+                                label: Text('${entry.key} (${entry.value})'),
+                                selected: isSel,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _selectedTagFilter = isSel ? null : entry.key;
+                                  });
+                                  Navigator.pop(ctx);
+                                },
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                if (_selectedTagFilter != null)
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _selectedTagFilter = null);
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Filtreyi Temizle'),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Kapat'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).then((_) => searchCtrl.dispose());
+  }
+
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
@@ -364,13 +475,36 @@ class _NotesScreenState extends State<NotesScreen> {
       });
     }
 
+    // Tüm notlardan benzersiz etiketleri ve kullanım sayılarını topla (en çok kullanılandan aza)
+    final Map<String, int> tagCounts = {};
+    for (final note in allNotes) {
+      for (final rawTag in note.tags) {
+        final t = rawTag.trim();
+        if (t.isEmpty) continue;
+        tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+      }
+    }
+    final List<MapEntry<String, int>> sortedTags = tagCounts.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        if (cmp != 0) return cmp;
+        return a.key.toLowerCase().compareTo(b.key.toLowerCase());
+      });
+    final String? activeTagFilter =
+        (_selectedTagFilter != null && tagCounts.containsKey(_selectedTagFilter))
+            ? _selectedTagFilter
+            : null;
+
     final query = _searchQuery.trim().toLowerCase();
-    final filteredNotes = query.isEmpty
-        ? List<Note>.from(allNotes)
-        : allNotes.where((n) =>
-            n.title.toLowerCase().contains(query) ||
-            n.content.toLowerCase().contains(query) ||
-            n.tags.any((t) => t.toLowerCase().contains(query))).toList();
+    final filteredNotes = allNotes.where((n) {
+      if (activeTagFilter != null && !n.tags.contains(activeTagFilter)) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return n.title.toLowerCase().contains(query) ||
+          n.content.toLowerCase().contains(query) ||
+          n.tags.any((t) => t.toLowerCase().contains(query));
+    }).toList();
 
     final String sortMode = appState.notesSortMode;
     final bool isTimeSorted = sortMode == 'updated_desc';
@@ -399,6 +533,96 @@ class _NotesScreenState extends State<NotesScreen> {
           },
           child: Column(
             children: [
+              if (sortedTags.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 960),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ChoiceChip(
+                              label: Text(
+                                'Tümü (${allNotes.length})',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              selected: activeTagFilter == null,
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onSelected: (_) {
+                                setState(() => _selectedTagFilter = null);
+                              },
+                            ),
+                            ...(() {
+                              final visibleTags = sortedTags
+                                  .take(_maxVisibleTagChips)
+                                  .toList();
+                              if (activeTagFilter != null &&
+                                  !visibleTags
+                                      .any((e) => e.key == activeTagFilter)) {
+                                final activeEntry = sortedTags.firstWhere(
+                                  (e) => e.key == activeTagFilter,
+                                );
+                                visibleTags.add(activeEntry);
+                              }
+                              return visibleTags.map((entry) {
+                                final isSel = activeTagFilter == entry.key;
+                                return Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: ChoiceChip(
+                                    label: Text(
+                                      '${entry.key} (${entry.value})',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    selected: isSel,
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _selectedTagFilter =
+                                            isSel ? null : entry.key;
+                                      });
+                                    },
+                                  ),
+                                );
+                              });
+                            })(),
+                            if (sortedTags.length > _maxVisibleTagChips) ...[
+                              const SizedBox(width: 6),
+                              ActionChip(
+                                avatar: const Icon(
+                                  Icons.label_outline,
+                                  size: 15,
+                                ),
+                                label: Text(
+                                  'Tümü (+${sortedTags.length - _maxVisibleTagChips})',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onPressed: () => _showAllTagsFilterPopup(
+                                  context,
+                                  sortedTags,
+                                  allNotes.length,
+                                  isDark,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                 child: Center(
