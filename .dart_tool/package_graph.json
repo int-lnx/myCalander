@@ -5,7 +5,7 @@
   "packages": [
     {
       "name": "my_plan",
-      "version": "3.47.0",
+      "version": "3.48.0",
       "dependencies": [
         "cloud_firestore",
         "cupertino_icons",

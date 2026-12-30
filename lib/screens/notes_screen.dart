@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:reorderables/reorderables.dart';
 import '../providers/app_state.dart';
@@ -20,6 +21,16 @@ class _NotesScreenState extends State<NotesScreen> {
   final _titleController = TextEditingController();
   final _contentController = FormattedTextEditingController();
   final _tagController = TextEditingController();
+  late final FocusNode _contentFocusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _contentFocusNode = FocusNode(
+      onKeyEvent: (node, event) =>
+          _BulletListHelper.handleTabKeyEvent(event, _contentController),
+    );
+  }
   
   int _selectedColorValue = 0xFFFFFFFF; // Default White
   bool _isPinned = false;
@@ -138,6 +149,7 @@ class _NotesScreenState extends State<NotesScreen> {
 
   @override
   void dispose() {
+    _contentFocusNode.dispose();
     _searchController.dispose();
     _titleController.dispose();
     _contentController.dispose();
@@ -459,8 +471,12 @@ class _NotesScreenState extends State<NotesScreen> {
                                       child: SingleChildScrollView(
                                         child: TextField(
                                           controller: _contentController,
+                                          focusNode: _contentFocusNode,
                                           maxLines: null,
                                           keyboardType: TextInputType.multiline,
+                                          inputFormatters: [
+                                            _BulletListInputFormatter(),
+                                          ],
                                           enableInteractiveSelection: true,
                                           selectionControls:
                                               materialTextSelectionControls,
@@ -627,6 +643,21 @@ class _NotesScreenState extends State<NotesScreen> {
                                     IconButton(
                                       icon: const Icon(Icons.format_strikethrough, size: 20),
                                       onPressed: () => _applyFormatting(_contentController, '~~', '~~'),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.format_list_bulleted, size: 20),
+                                      tooltip: 'Madde Başlığı (Tab ile alt madde)',
+                                      onPressed: () => _BulletListHelper.toggleBullet(_contentController),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.format_indent_increase, size: 20),
+                                      tooltip: 'Alt Maddeye İlerlet (Tab)',
+                                      onPressed: () => _BulletListHelper.indentLines(_contentController, increase: true),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.format_indent_decrease, size: 20),
+                                      tooltip: 'Üst Maddeye Geri Al (Shift+Tab)',
+                                      onPressed: () => _BulletListHelper.indentLines(_contentController, increase: false),
                                     ),
                                     IconButton(
                                       icon: const Icon(Icons.palette_outlined, size: 20),
@@ -941,6 +972,237 @@ class _NoteCardState extends State<NoteCard> {
   }
 }
 
+class _BulletListHelper {
+  static const List<String> symbols = ['•', '◦', '▪', '▫'];
+  static const String indentUnit = '    ';
+  static final RegExp bulletLineRegex = RegExp(r'^([ \t]*)([•◦▪▫])( )?');
+
+  static String symbolForLevel(int level) => symbols[level % symbols.length];
+
+  static int levelFromIndent(String indent) {
+    final expanded = indent.replaceAll('\t', indentUnit);
+    return (expanded.length / indentUnit.length).floor();
+  }
+
+  static KeyEventResult handleTabKeyEvent(
+    KeyEvent event,
+    TextEditingController controller,
+  ) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.tab) {
+      return KeyEventResult.ignored;
+    }
+    final bool isShift = HardwareKeyboard.instance.isShiftPressed;
+    indentLines(controller, increase: !isShift);
+    return KeyEventResult.handled;
+  }
+
+  static void toggleBullet(TextEditingController controller) {
+    final text = controller.text;
+    final sel = controller.selection;
+    final int selStart = sel.isValid ? sel.start : text.length;
+    final int selEnd = sel.isValid ? sel.end : text.length;
+
+    final int lineStart =
+        selStart == 0 ? 0 : text.lastIndexOf('\n', selStart - 1) + 1;
+    int lineEnd = text.indexOf('\n', selEnd);
+    if (lineEnd == -1) lineEnd = text.length;
+
+    final block = text.substring(lineStart, lineEnd);
+    final lines = block.split('\n');
+
+    final nonEmptyLines = lines.where((l) => l.trim().isNotEmpty).toList();
+    final bool allBulleted = lines.length == 1
+        ? bulletLineRegex.hasMatch(lines.first)
+        : (nonEmptyLines.isNotEmpty &&
+            nonEmptyLines.every((l) => bulletLineRegex.hasMatch(l)));
+
+    final List<String> updatedLines = [];
+    int firstLineDelta = 0;
+    int totalDelta = 0;
+
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      String nextLine;
+      if (allBulleted) {
+        final m = bulletLineRegex.firstMatch(line);
+        nextLine = m != null ? line.substring(m.end) : line;
+      } else {
+        if (bulletLineRegex.hasMatch(line)) {
+          nextLine = line;
+        } else {
+          nextLine = '${symbols[0]} $line';
+        }
+      }
+      final delta = nextLine.length - line.length;
+      if (i == 0) firstLineDelta = delta;
+      totalDelta += delta;
+      updatedLines.add(nextLine);
+    }
+
+    final newBlock = updatedLines.join('\n');
+    final newText = text.replaceRange(lineStart, lineEnd, newBlock);
+    final int newBase = (selStart + firstLineDelta).clamp(lineStart, newText.length);
+    final int newExtent = (selEnd + totalDelta).clamp(lineStart, newText.length);
+
+    controller.value = TextEditingValue(
+      text: newText,
+      selection: selStart == selEnd
+          ? TextSelection.collapsed(offset: newExtent)
+          : TextSelection(baseOffset: newBase, extentOffset: newExtent),
+    );
+  }
+
+  static void indentLines(
+    TextEditingController controller, {
+    required bool increase,
+  }) {
+    final text = controller.text;
+    final sel = controller.selection;
+    final int selStart = sel.isValid ? sel.start : text.length;
+    final int selEnd = sel.isValid ? sel.end : text.length;
+
+    final int lineStart =
+        selStart == 0 ? 0 : text.lastIndexOf('\n', selStart - 1) + 1;
+    int lineEnd = text.indexOf('\n', selEnd);
+    if (lineEnd == -1) lineEnd = text.length;
+
+    final block = text.substring(lineStart, lineEnd);
+    final lines = block.split('\n');
+
+    final List<String> updatedLines = [];
+    int firstLineDelta = 0;
+    int totalDelta = 0;
+
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      String nextLine = line;
+      final m = bulletLineRegex.firstMatch(line);
+      if (m != null) {
+        final currentLevel = levelFromIndent(m.group(1)!);
+        final nextLevel = increase
+            ? (currentLevel + 1).clamp(0, 6)
+            : (currentLevel - 1).clamp(0, 6);
+        final rest = line.substring(m.end);
+        nextLine = '${indentUnit * nextLevel}${symbolForLevel(nextLevel)} $rest';
+      } else if (increase) {
+        nextLine = '$indentUnit$line';
+      } else {
+        if (line.startsWith(indentUnit)) {
+          nextLine = line.substring(indentUnit.length);
+        } else if (line.startsWith('\t')) {
+          nextLine = line.substring(1);
+        } else {
+          int spaces = 0;
+          while (spaces < indentUnit.length &&
+              spaces < line.length &&
+              line[spaces] == ' ') {
+            spaces++;
+          }
+          if (spaces > 0) {
+            nextLine = line.substring(spaces);
+          }
+        }
+      }
+      final delta = nextLine.length - line.length;
+      if (i == 0) firstLineDelta = delta;
+      totalDelta += delta;
+      updatedLines.add(nextLine);
+    }
+
+    final newBlock = updatedLines.join('\n');
+    final newText = text.replaceRange(lineStart, lineEnd, newBlock);
+    final int newBase = (selStart + firstLineDelta).clamp(lineStart, newText.length);
+    final int newExtent = (selEnd + totalDelta).clamp(lineStart, newText.length);
+
+    controller.value = TextEditingValue(
+      text: newText,
+      selection: selStart == selEnd
+          ? TextSelection.collapsed(offset: newExtent)
+          : TextSelection(baseOffset: newBase, extentOffset: newExtent),
+    );
+  }
+}
+
+class _BulletListInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    // Yalnızca tek bir Enter (\n) eklenmesini yakala
+    if (newValue.text.length != oldValue.text.length + 1) {
+      return newValue;
+    }
+    final int insertPos = oldValue.selection.start;
+    if (!oldValue.selection.isCollapsed ||
+        insertPos < 0 ||
+        insertPos >= newValue.text.length ||
+        newValue.text[insertPos] != '\n') {
+      return newValue;
+    }
+
+    final int prevLineStart = insertPos == 0
+        ? 0
+        : oldValue.text.lastIndexOf('\n', insertPos - 1) + 1;
+    final String prevLine = oldValue.text.substring(prevLineStart, insertPos);
+    final m = _BulletListHelper.bulletLineRegex.firstMatch(prevLine);
+    if (m == null) {
+      return newValue;
+    }
+
+    final String indent = m.group(1)!;
+    final String sym = m.group(2)!;
+    final String rest = prevLine.substring(m.end);
+
+    if (rest.trim().isEmpty) {
+      // Boş madde satırında Enter: alt seviyedeyse bir seviye geri al, seviye 0 ise maddeden çık
+      final int level = _BulletListHelper.levelFromIndent(indent);
+      if (level > 0) {
+        final String replacement =
+            '${_BulletListHelper.indentUnit * (level - 1)}${_BulletListHelper.symbolForLevel(level - 1)} ';
+        final String updatedText = newValue.text.replaceRange(
+          prevLineStart,
+          insertPos + 1,
+          replacement,
+        );
+        return TextEditingValue(
+          text: updatedText,
+          selection: TextSelection.collapsed(
+            offset: prevLineStart + replacement.length,
+          ),
+        );
+      } else {
+        final String updatedText = newValue.text.replaceRange(
+          prevLineStart,
+          insertPos + 1,
+          '',
+        );
+        return TextEditingValue(
+          text: updatedText,
+          selection: TextSelection.collapsed(offset: prevLineStart),
+        );
+      }
+    }
+
+    // Dolu madde satırında Enter: aynı girinti ve sembolle yeni madde başlat
+    final String nextPrefix = '$indent$sym ';
+    final String updatedText = newValue.text.replaceRange(
+      insertPos + 1,
+      insertPos + 1,
+      nextPrefix,
+    );
+    return TextEditingValue(
+      text: updatedText,
+      selection: TextSelection.collapsed(
+        offset: insertPos + 1 + nextPrefix.length,
+      ),
+    );
+  }
+}
+
 Widget _buildNoteContextMenu(
   BuildContext context,
   EditableTextState editableTextState,
@@ -974,6 +1236,7 @@ class EditNoteDialog extends StatefulWidget {
 class _EditNoteDialogState extends State<EditNoteDialog> {
   late TextEditingController _titleController;
   late FormattedTextEditingController _contentController;
+  late FocusNode _contentFocusNode;
   late int _colorValue;
   late bool _isPinned;
   late List<String> _tags;
@@ -984,6 +1247,10 @@ class _EditNoteDialogState extends State<EditNoteDialog> {
     super.initState();
     _titleController = TextEditingController(text: widget.note.title);
     _contentController = FormattedTextEditingController(text: widget.note.content);
+    _contentFocusNode = FocusNode(
+      onKeyEvent: (node, event) =>
+          _BulletListHelper.handleTabKeyEvent(event, _contentController),
+    );
     _colorValue = widget.note.colorValue;
     _isPinned = widget.note.isPinned;
     _tags = List.from(widget.note.tags);
@@ -991,7 +1258,8 @@ class _EditNoteDialogState extends State<EditNoteDialog> {
 
   @override
   void dispose() {
-        _titleController.dispose();
+    _contentFocusNode.dispose();
+    _titleController.dispose();
     _contentController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -1060,8 +1328,12 @@ class _EditNoteDialogState extends State<EditNoteDialog> {
                 children: [
                   TextField(
                     controller: _contentController,
+                    focusNode: _contentFocusNode,
                     maxLines: null,
                     keyboardType: TextInputType.multiline,
+                    inputFormatters: [
+                      _BulletListInputFormatter(),
+                    ],
                     enableInteractiveSelection: true,
                     selectionControls: materialTextSelectionControls,
                     contextMenuBuilder: _buildNoteContextMenu,
@@ -1207,6 +1479,46 @@ class _EditNoteDialogState extends State<EditNoteDialog> {
                         );
                       }
                     },
+                  ),
+                  IconButton(
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(),
+                    icon: Icon(
+                      Icons.format_list_bulleted,
+                      color: isNoteDark ? Colors.white70 : Colors.black87,
+                      size: 20,
+                    ),
+                    tooltip: 'Madde Başlığı (Tab ile alt madde)',
+                    onPressed: () =>
+                        _BulletListHelper.toggleBullet(_contentController),
+                  ),
+                  IconButton(
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(),
+                    icon: Icon(
+                      Icons.format_indent_increase,
+                      color: isNoteDark ? Colors.white70 : Colors.black87,
+                      size: 20,
+                    ),
+                    tooltip: 'Alt Maddeye İlerlet (Tab)',
+                    onPressed: () => _BulletListHelper.indentLines(
+                      _contentController,
+                      increase: true,
+                    ),
+                  ),
+                  IconButton(
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(),
+                    icon: Icon(
+                      Icons.format_indent_decrease,
+                      color: isNoteDark ? Colors.white70 : Colors.black87,
+                      size: 20,
+                    ),
+                    tooltip: 'Üst Maddeye Geri Al (Shift+Tab)',
+                    onPressed: () => _BulletListHelper.indentLines(
+                      _contentController,
+                      increase: false,
+                    ),
                   ),
                   IconButton(
                     padding: const EdgeInsets.all(8),
