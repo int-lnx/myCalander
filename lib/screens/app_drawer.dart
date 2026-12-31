@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
+import '../data/revision_history.dart';
 import 'settings_screen.dart';
 import '../dialogs/keyword_rule_dialog.dart';
 import '../models/note.dart';
@@ -58,12 +59,39 @@ class _AppDrawerState extends State<AppDrawer> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      'Plan-A v${AppState.appVersion}',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade700,
+                    child: Tooltip(
+                      message: 'Sürüm geçmişini görüntüle',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => showRevisionHistoryDialog(context),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Plan-A v${AppState.appVersion}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blue.shade700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.history,
+                                size: 15,
+                                color: Colors.blue.shade400,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
