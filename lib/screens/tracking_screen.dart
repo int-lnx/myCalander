@@ -4,6 +4,7 @@ import '../providers/app_state.dart';
 import '../models/project.dart';
 import '../models/project_evaluation.dart';
 import 'project_details_screen.dart';
+import 'project_form_screen.dart';
 import '../dialogs/project_evaluation_dialog.dart';
 
 class _TrackingDisplayItem {
@@ -131,6 +132,33 @@ class _TrackingScreenState extends State<TrackingScreen> {
       appBar: AppBar(
         title: const Text('Zaman Takibi'),
         actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text(
+                'Proje Ekle',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.blue,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ProjectFormScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.archive_outlined),
             tooltip: 'Arşivlenmiş Projeler',
